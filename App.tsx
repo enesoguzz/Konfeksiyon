@@ -1,20 +1,19 @@
 import { StatusBar } from 'expo-status-bar';
-import { StyleSheet, Text, View } from 'react-native';
+import React, { useMemo } from 'react';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
+import { AsyncStorageRepository } from './src/persistence';
+import { GameProvider } from './src/ui/GameContext';
+import { GameShell } from './src/ui/GameShell';
 
 export default function App() {
+  // Kayıt deposu burada seçilir. İleride: new SupabaseRepository(...) vb.
+  const repo = useMemo(() => new AsyncStorageRepository(), []);
   return (
-    <View style={styles.container}>
-      <Text>Open up App.tsx to start working on your app!</Text>
-      <StatusBar style="auto" />
-    </View>
+    <SafeAreaProvider>
+      <GameProvider repo={repo}>
+        <StatusBar style="dark" />
+        <GameShell />
+      </GameProvider>
+    </SafeAreaProvider>
   );
 }
-
-const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-});

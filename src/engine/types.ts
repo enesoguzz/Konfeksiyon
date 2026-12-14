@@ -1,0 +1,310 @@
+/**
+ * Oyunun tüm veri tipleri. Bu dosya React / React Native'e bağımlı DEĞİLDİR;
+ * motor saf TypeScript'tir, böylece testlenebilir ve ileride sunucuya taşınabilir.
+ */
+
+// ---------- Sabit katalog tipleri (data/ altında tanımlı) ----------
+
+export type StageId = 'cutting' | 'sewing' | 'finishing';
+export const STAGES: StageId[] = ['cutting', 'sewing', 'finishing'];
+
+export type MaterialId = string;
+export type ProductId = string;
+export type MachineId = string;
+
+export interface MaterialDef {
+  id: MaterialId;
+  name: string;
+  unit: 'metre' | 'adet' | 'kg';
+  /** TL cinsinden taban fiyat (kur ve enflasyon ile çarpılır) */
+  basePrice: number;
+  /** Fiyatın dolara ne kadar bağlı olduğu (0..1) */
+  usdExposure: number;
+  kind: 'fabric' | 'trim';
+}
+
+export interface ProductDef {
+  id: ProductId;
+  name: string;
+  emoji: string;
+  /** birim başına malzeme ihtiyacı */
+  bom: { materialId: MaterialId; qty: number }[];
+  /** her aşama için birim başına standart işçilik dakikası */
+  minutes: Record<StageId, number>;
+  /** TL cinsinden taban toptan satış fiyatı (birim) */
+  basePrice: number;
+  /** Bu ürünün açılması için gereken atölye seviyesi */
+  minLevel: number;
+  /** Mevsimsellik: yaz/kış talep çarpanı */
+  season: { summer: number; winter: number };
+}
+
+export interface MachineDef {
+  id: MachineId;
+  name: string;
+  stage: StageId;
+  price: number;
+  /** Aynı anda kaç işçiye istasyon sağlar */
+  seats: number;
+  /** Verim çarpanı (1 = standart) */
+  speed: number;
+  minLevel: number;
+}
+
+export interface FacilityLevelDef {
+  level: number;
+  name: string;
+  /** Bir sonraki seviyeye geçiş bedeli (bu seviyeye geçmek için ödenen) */
+  upgradeCost: number;
+  monthlyRent: number;
+  maxWorkers: number;
+  maxMachines: number;
+  /** Ürettiğin işlerin itibar etkisi vb. için genel kalite tavanı */
+  description: string;
+  /** Bu seviyede açılanlar */
+  unlocks: string[];
+}
+
+// ---------- Dinamik oyun durumu ----------
+
+export type WorkerRole = StageId;
+
+export interface Worker {
+  id: string;
+  name: string;
+  role: WorkerRole;
+  /** 0..1 arası beceri */
+  skill: number;
+  /** 0..1 arası moral */
+  morale: number;
+  /** Aylık net maaş (TL) */
+  wage: number;
+  /** Sigortalı mı? (sigortasız çalıştırmak ucuz ama denetim riski) */
+  insured: boolean;
+  hiredDay: number;
+}
+
+export interface Machine {
+  id: string;
+  defId: MachineId;
+  /** 0..1, düştükçe arıza riski artar */
+  condition: number;
+  brokenUntilDay?: number;
+}
+
+export interface Client {
+  id: string;
+  name: string;
+  /** 0..1 ödeme güvenilirliği (iflas / gecikme olasılığını etkiler) */
+  reliability: number;
+  /** Bizimle ilişkisi 0..1 */
+  relation: number;
+  bankrupt: boolean;
+  /** "toptancı", "marka", "ihracat" gibi segment */
+  segment: 'wholesaler' | 'brand' | 'export';
+}
+
+export type OrderStatus =
+  | 'offered'
+  | 'accepted'
+  | 'delivered'
+  | 'cancelled'
+  | 'expired';
+
+export interface Order {
+  id: string;
+  clientId: string;
+  productId: ProductId;
+  quantity: number;
+  unitPrice: number;
+  /** Teslim edilmesi gereken gün */
+  dueDay: number;
+  /** Teklifin geçerli olduğu son gün */
+  offerExpiresDay: number;
+  /** Teslimden sonra kaç gün vadeli ödeme */
+  paymentTermDays: number;
+  /** Fason: kumaşı müşteri verir, biz sadece işçilik alırız */
+  isFason: boolean;
+  status: OrderStatus;
+  /** Gecikme başına günlük ceza oranı (fiyatın yüzdesi) */
+  latePenaltyRate: number;
+  deliveredDay?: number;
+  /** Teslim edilen sağlam adet */
+  deliveredQty?: number;
+}
+
+/** Üretim partisi (iş emri). Aşamalar arası yarı mamul (WIP) burada tutulur. */
+export interface Lot {
+  id: string;
+  productId: ProductId;
+  /** Hedef adet */
+  quantity: number;
+  /** Bağlı olduğu sipariş (yoksa stok için üretim) */
+  orderId?: string;
+  isFason: boolean;
+  /** Her aşamada bekleyen (işlenmeyi bekleyen) adet */
+  queue: Record<StageId, number>;
+  /** Tamamlanmış sağlam ürün */
+  done: number;
+  /** Defolu (2. kalite) ürün */
+  defects: number;
+  startedDay: number;
+  /** Kesirli üretimi bir sonraki güne taşımak için */
+  progress: Record<StageId, number>;
+}
+
+export interface Receivable {
+  id: string;
+  clientId: string;
+  orderId?: string;
+  amount: number;
+  dueDay: number;
+  /** Ödeme şekli: çek, havale, senet */
+  instrument: 'cek' | 'havale' | 'senet';
+  status: 'open' | 'paid' | 'defaulted';
+  /** Kaç kez ertelendi ("abi haftaya") */
+  postponed: number;
+}
+
+export interface Loan {
+  id: string;
+  principal: number;
+  /** Aylık faiz oranı */
+  monthlyRate: number;
+  remaining: number;
+  takenDay: number;
+}
+
+export interface FinishedStock {
+  /** ürün id -> sağlam adet */
+  good: Record<ProductId, number>;
+  /** ürün id -> defolu adet */
+  defect: Record<ProductId, number>;
+}
+
+export interface Market {
+  /** Sektör endeksi: 1 = normal. Talep ve fiyatları etkiler. */
+  sectorIndex: number;
+  /** USD/TRY kuru */
+  usdTry: number;
+  /** Kümülatif fiyat seviyesi (enflasyon), 1'den başlar */
+  priceLevel: number;
+  /** Aylık enflasyon oranı */
+  monthlyInflation: number;
+  /** Malzeme id -> geçici fiyat çarpanı (olaylarla değişir) */
+  materialShock: Record<MaterialId, number>;
+  /** Ürün id -> geçici talep çarpanı (trendler) */
+  productTrend: Record<ProductId, number>;
+}
+
+export interface Brand {
+  name: string;
+  /** 0..1 marka bilinirliği */
+  awareness: number;
+  /** Mağaza/e-ticaret satış fiyat çarpanı (toptana göre) */
+  retailMarkup: number;
+  launchedDay: number;
+}
+
+export type LogKind = 'info' | 'good' | 'bad' | 'event' | 'money';
+
+export interface LogEntry {
+  day: number;
+  kind: LogKind;
+  text: string;
+}
+
+export interface EventChoiceDef {
+  id: string;
+  label: string;
+}
+
+/** Oyuncudan seçim bekleyen olay */
+export interface PendingEvent {
+  instanceId: string;
+  eventId: string;
+  title: string;
+  text: string;
+  choices: EventChoiceDef[];
+  /** Olaya özgü bağlam (hangi müşteri, hangi işçi vb.) */
+  ctx: Record<string, string | number>;
+  day: number;
+}
+
+export interface Stats {
+  totalRevenue: number;
+  totalExpenses: number;
+  unitsProduced: number;
+  ordersDelivered: number;
+  ordersLate: number;
+  badDebt: number;
+  /** Kategori bazında kümülatif gelir (+) / gider (-) */
+  ledger: Record<string, number>;
+}
+
+export interface GameState {
+  version: number;
+  seed: number;
+  /** Mulberry32 rng'nin iç durumu; kayda dahil edilir, böylece oyun deterministik kalır */
+  rngState: number;
+  day: number;
+  companyName: string;
+  cash: number;
+  reputation: number; // 0..1
+  facilityLevel: number;
+  materials: Record<MaterialId, number>;
+  stock: FinishedStock;
+  workers: Worker[];
+  /** İş arayan adaylar (haftada bir yenilenir) */
+  candidates: Worker[];
+  machines: Machine[];
+  clients: Client[];
+  orders: Order[];
+  lots: Lot[];
+  receivables: Receivable[];
+  loans: Loan[];
+  market: Market;
+  brand?: Brand;
+  pendingEvents: PendingEvent[];
+  /** Olay id -> en son tetiklendiği gün (tekrar sıklığını sınırlamak için) */
+  eventCooldowns: Record<string, number>;
+  /** Elektrik kesintisi vb. ile üretimin durduğu gün */
+  productionHaltedUntil?: number;
+  /** Ödenmemiş maaş borcu */
+  unpaidWages: number;
+  /** Arka arkaya negatif kasa ile geçen gün */
+  daysInRed: number;
+  gameOver?: { day: number; reason: string };
+  log: LogEntry[];
+  stats: Stats;
+  nextId: number;
+}
+
+// ---------- Oyuncu eylemleri ----------
+
+export type Action =
+  | { type: 'buyMaterial'; materialId: MaterialId; qty: number }
+  | { type: 'hireWorker'; candidateIndex: number }
+  | { type: 'fireWorker'; workerId: string }
+  | { type: 'setInsured'; workerId: string; insured: boolean }
+  | { type: 'buyMachine'; machineDefId: MachineId }
+  | { type: 'sellMachine'; machineId: string }
+  | { type: 'repairMachine'; machineId: string }
+  | { type: 'acceptOrder'; orderId: string }
+  | { type: 'declineOrder'; orderId: string }
+  | { type: 'startLot'; productId: ProductId; quantity: number; orderId?: string }
+  | { type: 'deliverOrder'; orderId: string }
+  | { type: 'sellStock'; productId: ProductId; qty: number; quality: 'good' | 'defect' }
+  | { type: 'takeLoan'; amount: number }
+  | { type: 'repayLoan'; loanId: string; amount: number }
+  | { type: 'upgradeFacility' }
+  | { type: 'launchBrand'; name: string }
+  | { type: 'runCampaign'; budget: number }
+  | { type: 'resolveEvent'; instanceId: string; choiceId: string }
+  | { type: 'factorReceivable'; receivableId: string };
+
+export interface ActionResult {
+  state: GameState;
+  ok: boolean;
+  message?: string;
+}

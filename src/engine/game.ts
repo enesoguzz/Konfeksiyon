@@ -1,0 +1,392 @@
+import { brandDailySales, campaignEffect } from './brand';
+import {
+  BASE_MIN_WAGE,
+  DAYS_PER_MONTH,
+  MATERIALS,
+  PRODUCTS,
+  facilityByLevel,
+  FACILITY_LEVELS,
+  machineDefById,
+  materialById,
+  productById,
+} from './data/catalog';
+import { rollRandomEvent, resolveEvent, scheduledEvents } from './events';
+import {
+  LOAN_MONTHLY_RATE,
+  checkBankruptcy,
+  collectReceivables,
+  dailyOverhead,
+  factoringQuote,
+  marketDrift,
+  maxLoan,
+  monthEnd,
+  totalDebt,
+} from './finance';
+import { clamp, earn, formatTL, log, materialPrice, newId, productMarketPrice, spend } from './helpers';
+import { checkOverdueOrders, dailyOffers, deliverOrder, expireOffers, generateOffer, makeClient } from './orders';
+import { createLot, missingMaterials, runProductionDay } from './production';
+import { Rng } from './rng';
+import type { Action, ActionResult, GameState } from './types';
+import { dailyWorkerDrift, makeWorker, maybeQuit, refreshCandidates } from './workers';
+
+export const SAVE_VERSION = 1;
+
+export interface NewGameOptions {
+  seed?: number;
+  companyName?: string;
+}
+
+/**
+ * Yeni oyun: merdiven altı atölye, 2 düz makine, 1 overlok, 1 kesim masası,
+ * 1 ütü; 5 çalışan ve biraz kumaş. Kasada 750 bin TL (yarısı enişteden borç).
+ */
+export function newGame(opts: NewGameOptions = {}): GameState {
+  const seed = opts.seed ?? Math.floor(Math.random() * 2 ** 31);
+  const s: GameState = {
+    version: SAVE_VERSION,
+    seed,
+    rngState: seed,
+    day: 1,
+    companyName: opts.companyName ?? 'Kardeşler Konfeksiyon',
+    cash: 750_000,
+    reputation: 0.3,
+    facilityLevel: 1,
+    materials: Object.fromEntries(MATERIALS.map((m) => [m.id, 0])),
+    stock: { good: {}, defect: {} },
+    workers: [],
+    candidates: [],
+    machines: [],
+    clients: [],
+    orders: [],
+    lots: [],
+    receivables: [],
+    loans: [],
+    market: {
+      sectorIndex: 1,
+      usdTry: 43,
+      priceLevel: 1,
+      monthlyInflation: 0.025,
+      materialShock: {},
+      productTrend: {},
+    },
+    pendingEvents: [],
+    eventCooldowns: {},
+    unpaidWages: 0,
+    daysInRed: 0,
+    log: [],
+    stats: { totalRevenue: 0, totalExpenses: 0, unitsProduced: 0, ordersDelivered: 0, ordersLate: 0, badDebt: 0, ledger: {} },
+    nextId: 0,
+  };
+  const rng = new Rng(seed);
+
+  for (const defId of ['kesimMasasi', 'duzMakine', 'duzMakine', 'overlok', 'utuMasasi']) {
+    s.machines.push({ id: newId(s, 'm'), defId, condition: 0.8 });
+  }
+  const starters: [Parameters<typeof makeWorker>[2], number][] = [
+    ['cutting', 0.55],
+    ['sewing', 0.6],
+    ['sewing', 0.5],
+    ['sewing', 0.4],
+    ['finishing', 0.5],
+  ];
+  for (const [role, skill] of starters) {
+    const w = makeWorker(s, rng, role, skill);
+    delete (w as { quip?: string }).quip;
+    w.morale = 0.75;
+    s.workers.push(w);
+  }
+  s.materials.penye = 400;
+  s.materials.iplik = 30;
+  s.materials.etiket = 500;
+  s.materials.ambalaj = 500;
+
+  for (let i = 0; i < 3; i++) s.clients.push(makeClient(s, rng, 'wholesaler'));
+  refreshCandidates(s, rng);
+  // İlk gün masada iki teklif olsun
+  generateOffer(s, rng);
+  generateOffer(s, rng);
+
+  log(s, 'info', `🧵 ${s.companyName} kapılarını açtı. Bodrum katta 5 makine, 5 çalışan ve bol umut var.`);
+  s.rngState = rng.state;
+  return s;
+}
+
+/** Bir günü ilerlet. Saf fonksiyon: girdi durumu değiştirilmez. */
+export function advanceDay(state: GameState): GameState {
+  if (state.gameOver) return state;
+  const s = structuredClone(state);
+  const rng = new Rng(s.rngState);
+  s.day += 1;
+
+  marketDrift(s, rng);
+  scheduledEvents(s, rng);
+  rollRandomEvent(s, rng);
+
+  const report = runProductionDay(s, rng);
+  if (report.finishedGood + report.finishedDefect > 0 && rng.chance(0.25)) {
+    log(s, 'info', `🧵 Bugün ${report.finishedGood} sağlam, ${report.finishedDefect} defolu ürün çıktı.`);
+  }
+
+  spend(s, dailyOverhead(s), 'overhead');
+  brandDailySales(s, rng);
+  collectReceivables(s, rng);
+  checkOverdueOrders(s);
+  expireOffers(s);
+  dailyOffers(s, rng);
+
+  dailyWorkerDrift(s);
+  for (const w of maybeQuit(s, rng)) {
+    log(s, 'bad', `🚪 ${w.name} istifa etti. Giderken "burada değerimi bilmediniz" dedi.`);
+  }
+  if (s.day % 7 === 0) refreshCandidates(s, rng);
+  if (s.day % DAYS_PER_MONTH === 0) monthEnd(s);
+
+  checkBankruptcy(s);
+  s.rngState = rng.state;
+  return s;
+}
+
+export function advanceDays(state: GameState, n: number): GameState {
+  let s = state;
+  for (let i = 0; i < n && !s.gameOver; i++) s = advanceDay(s);
+  return s;
+}
+
+const fail = (state: GameState, message: string): ActionResult => ({ state, ok: false, message });
+
+/**
+ * Oyuncu eylemleri. Redux-tarzı reducer: her zaman yeni durum döner.
+ * UI veya ileride bir sunucu aynı fonksiyonu çağırabilir.
+ */
+export function applyAction(state: GameState, action: Action): ActionResult {
+  if (state.gameOver) return fail(state, 'Oyun bitti.');
+  const s = structuredClone(state);
+  const rng = new Rng(s.rngState);
+  const done = (message?: string): ActionResult => {
+    s.rngState = rng.state;
+    return { state: s, ok: true, message };
+  };
+  const facility = facilityByLevel(s.facilityLevel);
+
+  switch (action.type) {
+    case 'buyMaterial': {
+      if (action.qty <= 0) return fail(state, 'Miktar geçersiz.');
+      const def = materialById(action.materialId);
+      const cost = Math.round(materialPrice(s, def.id) * action.qty);
+      if (s.cash < cost) return fail(state, `Kasada yeterli para yok (${formatTL(cost)} lazım).`);
+      spend(s, cost, 'materials');
+      s.materials[def.id] = (s.materials[def.id] ?? 0) + action.qty;
+      log(s, 'money', `🧶 ${action.qty} ${def.unit} ${def.name} alındı: ${formatTL(cost)}`);
+      return done();
+    }
+
+    case 'hireWorker': {
+      const c = s.candidates[action.candidateIndex];
+      if (!c) return fail(state, 'Aday bulunamadı.');
+      if (s.workers.length >= facility.maxWorkers) return fail(state, `${facility.name} en fazla ${facility.maxWorkers} kişi alır.`);
+      s.candidates.splice(action.candidateIndex, 1);
+      const { quip: _q, ...worker } = c as typeof c & { quip?: string };
+      worker.hiredDay = s.day;
+      s.workers.push(worker);
+      log(s, 'good', `🤝 ${worker.name} işe başladı (${formatTL(worker.wage)}/ay).`);
+      return done();
+    }
+
+    case 'fireWorker': {
+      const w = s.workers.find((x) => x.id === action.workerId);
+      if (!w) return fail(state, 'İşçi bulunamadı.');
+      // Kıdem tazminatı: 1 yıldan fazla çalıştıysa her yıl için bir maaş
+      const years = Math.floor((s.day - w.hiredDay) / 360);
+      const severance = w.insured ? years * w.wage : 0;
+      spend(s, severance, 'wages');
+      s.workers = s.workers.filter((x) => x.id !== w.id);
+      for (const o of s.workers) o.morale = clamp(o.morale - 0.03, 0, 1);
+      log(s, 'info', `👋 ${w.name} ile yollar ayrıldı.${severance > 0 ? ` Tazminat: ${formatTL(severance)}` : ''}`);
+      return done();
+    }
+
+    case 'setInsured': {
+      const w = s.workers.find((x) => x.id === action.workerId);
+      if (!w) return fail(state, 'İşçi bulunamadı.');
+      w.insured = action.insured;
+      return done();
+    }
+
+    case 'buyMachine': {
+      const def = machineDefById(action.machineDefId);
+      if (def.minLevel > s.facilityLevel) return fail(state, `Bu makine için ${facilityByLevel(def.minLevel).name} seviyesi gerekli.`);
+      if (s.machines.length >= facility.maxMachines) return fail(state, 'Atölyede makine koyacak yer kalmadı.');
+      const price = Math.round(def.price * (0.5 + 0.5 * (s.market.usdTry / 43)));
+      if (s.cash < price) return fail(state, `Yeterli para yok (${formatTL(price)}).`);
+      spend(s, price, 'machines');
+      s.machines.push({ id: newId(s, 'm'), defId: def.id, condition: 1 });
+      log(s, 'money', `⚙️ Yeni ${def.name} alındı: ${formatTL(price)}`);
+      return done();
+    }
+
+    case 'sellMachine': {
+      const m = s.machines.find((x) => x.id === action.machineId);
+      if (!m) return fail(state, 'Makine bulunamadı.');
+      const def = machineDefById(m.defId);
+      const price = Math.round(def.price * 0.4 * m.condition);
+      earn(s, price, 'assetSales');
+      s.machines = s.machines.filter((x) => x.id !== m.id);
+      log(s, 'money', `🔧 ${def.name} ikinci el satıldı: ${formatTL(price)}`);
+      return done();
+    }
+
+    case 'repairMachine': {
+      const m = s.machines.find((x) => x.id === action.machineId);
+      if (!m) return fail(state, 'Makine bulunamadı.');
+      const def = machineDefById(m.defId);
+      const cost = Math.round(def.price * 0.15 * (1 - m.condition) * s.market.priceLevel + 1500);
+      if (s.cash < cost) return fail(state, 'Servis parası yok.');
+      spend(s, cost, 'machines');
+      m.condition = 1;
+      m.brokenUntilDay = undefined;
+      log(s, 'money', `🔧 ${def.name} bakımdan geçti: ${formatTL(cost)}`);
+      return done();
+    }
+
+    case 'acceptOrder': {
+      const o = s.orders.find((x) => x.id === action.orderId);
+      if (!o || o.status !== 'offered') return fail(state, 'Teklif artık geçerli değil.');
+      o.status = 'accepted';
+      const c = s.clients.find((x) => x.id === o.clientId)!;
+      log(s, 'good', `✍️ ${c.name} siparişi kabul edildi: ${o.quantity} ${productById(o.productId).name}, teslim ${o.dueDay - s.day} gün içinde.`);
+      return done();
+    }
+
+    case 'declineOrder': {
+      const o = s.orders.find((x) => x.id === action.orderId);
+      if (!o || o.status !== 'offered') return fail(state, 'Teklif artık geçerli değil.');
+      o.status = 'cancelled';
+      return done();
+    }
+
+    case 'startLot': {
+      const p = productById(action.productId);
+      if (p.minLevel > s.facilityLevel) return fail(state, `${p.name} için ${facilityByLevel(p.minLevel).name} gerekli.`);
+      if (!Number.isInteger(action.quantity) || action.quantity <= 0) return fail(state, 'Adet geçersiz.');
+      let isFason = false;
+      if (action.orderId) {
+        const o = s.orders.find((x) => x.id === action.orderId);
+        if (!o || o.status !== 'accepted') return fail(state, 'Sipariş aktif değil.');
+        if (o.productId !== p.id) return fail(state, 'Ürün siparişle uyuşmuyor.');
+        isFason = o.isFason;
+      }
+      const missing = missingMaterials(s, p.id, action.quantity, isFason);
+      if (missing.length > 0) {
+        return fail(state, `Eksik malzeme: ${missing.map((m) => `${m.name} (${Math.ceil(m.missing)})`).join(', ')}`);
+      }
+      createLot(s, p.id, action.quantity, isFason, action.orderId);
+      log(s, 'info', `✂️ ${action.quantity} adet ${p.name} kesime girdi${isFason ? ' (fason, kumaş müşteriden)' : ''}.`);
+      return done();
+    }
+
+    case 'deliverOrder': {
+      const r = deliverOrder(s, action.orderId);
+      return r.ok ? done(r.message) : fail(state, r.message);
+    }
+
+    case 'sellStock': {
+      const pool = action.quality === 'good' ? s.stock.good : s.stock.defect;
+      const have = pool[action.productId] ?? 0;
+      const qty = Math.min(have, Math.floor(action.qty));
+      if (qty <= 0) return fail(state, 'Satacak stok yok.');
+      // Partici (stok alıcısı) çok mal görünce fiyatı kırar
+      const base = productMarketPrice(s, action.productId) * (action.quality === 'good' ? 0.72 : 0.3);
+      const bulkDiscount = clamp(1 - qty / 8000, 0.55, 1);
+      const amount = Math.round(qty * base * bulkDiscount);
+      pool[action.productId] = have - qty;
+      earn(s, amount, 'stockSales');
+      log(s, 'money', `🏷️ ${qty} adet ${action.quality === 'good' ? '' : 'defolu '}${productById(action.productId).name} partiye satıldı: ${formatTL(amount)}`);
+      return done();
+    }
+
+    case 'takeLoan': {
+      const limit = maxLoan(s) - totalDebt(s);
+      if (action.amount <= 0 || action.amount > limit) return fail(state, `Banka en fazla ${formatTL(Math.max(0, limit))} verir.`);
+      s.loans.push({ id: newId(s, 'l'), principal: action.amount, remaining: action.amount, monthlyRate: LOAN_MONTHLY_RATE, takenDay: s.day });
+      s.cash += action.amount; // kredi gelir değildir
+      log(s, 'money', `🏦 ${formatTL(action.amount)} KOBİ kredisi çekildi (aylık %${(LOAN_MONTHLY_RATE * 100).toFixed(1)}).`);
+      return done();
+    }
+
+    case 'repayLoan': {
+      const l = s.loans.find((x) => x.id === action.loanId);
+      if (!l) return fail(state, 'Kredi bulunamadı.');
+      const amt = Math.min(action.amount, l.remaining, Math.max(0, s.cash));
+      if (amt <= 0) return fail(state, 'Ödeyecek para yok.');
+      s.cash -= amt;
+      l.remaining -= amt;
+      if (l.remaining <= 0.5) s.loans = s.loans.filter((x) => x.id !== l.id);
+      log(s, 'money', `🏦 Krediye ${formatTL(amt)} ödendi.`);
+      return done();
+    }
+
+    case 'upgradeFacility': {
+      const next = FACILITY_LEVELS.find((f) => f.level === s.facilityLevel + 1);
+      if (!next) return fail(state, 'Zaten en büyük tesistesin.');
+      const cost = Math.round(next.upgradeCost * s.market.priceLevel);
+      if (s.cash < cost) return fail(state, `${next.name} için ${formatTL(cost)} lazım.`);
+      if (s.reputation < 0.2 + 0.1 * s.facilityLevel) return fail(state, 'Piyasada henüz yeterince tanınmıyorsun (itibar düşük).');
+      spend(s, cost, 'facility');
+      s.facilityLevel = next.level;
+      log(s, 'good', `🏭 Tebrikler! Artık bir "${next.name}"sın. ${next.description}`);
+      return done();
+    }
+
+    case 'launchBrand': {
+      if (s.brand) return fail(state, 'Zaten bir markan var.');
+      if (s.facilityLevel < 4) return fail(state, 'Marka için en az Fabrika seviyesi gerekli.');
+      const cost = Math.round(1_500_000 * s.market.priceLevel);
+      if (s.cash < cost) return fail(state, `Marka tescili, logo, mağaza ve e-ticaret için ${formatTL(cost)} lazım.`);
+      const name = action.name.trim();
+      if (name.length < 2) return fail(state, 'Marka adı çok kısa.');
+      spend(s, cost, 'marketing');
+      s.brand = { name, awareness: 0.03, retailMarkup: 1.9, launchedDay: s.day };
+      log(s, 'good', `✨ "${name}" markası doğdu! Ajans logoya 14 revizyon yaptı, sonunda ilk taslak seçildi.`);
+      return done();
+    }
+
+    case 'runCampaign': {
+      if (!s.brand) return fail(state, 'Önce bir marka kurmalısın.');
+      if (action.budget <= 0 || s.cash < action.budget) return fail(state, 'Bütçe geçersiz.');
+      spend(s, action.budget, 'marketing');
+      const gain = campaignEffect(s, action.budget) * (1 - s.brand.awareness);
+      s.brand.awareness = clamp(s.brand.awareness + gain, 0, 1);
+      log(s, 'money', `📣 Reklam kampanyası (${formatTL(action.budget)}): bilinirlik +%${(gain * 100).toFixed(1)}. Bir fenomen ürünü "hediye" aldı.`);
+      return done();
+    }
+
+    case 'resolveEvent': {
+      const r = resolveEvent(s, rng, action.instanceId, action.choiceId);
+      return r.ok ? done(r.message) : fail(state, r.message);
+    }
+
+    case 'factorReceivable': {
+      const r = s.receivables.find((x) => x.id === action.receivableId);
+      if (!r || r.status !== 'open') return fail(state, 'Alacak açık değil.');
+      const amount = factoringQuote(s, r);
+      r.status = 'paid';
+      earn(s, amount, 'orderSales');
+      log(s, 'money', `🧾 Çek kırdırıldı: ${formatTL(r.amount)} yerine ${formatTL(amount)} alındı.`);
+      return done();
+    }
+  }
+}
+
+/** UI için özet göstergeler */
+export function summary(s: GameState) {
+  const openReceivables = s.receivables.filter((r) => r.status === 'open').reduce((a, r) => a + r.amount, 0);
+  return {
+    cash: s.cash,
+    debt: totalDebt(s),
+    openReceivables,
+    netWorthApprox: s.cash + openReceivables - totalDebt(s),
+    facility: facilityByLevel(s.facilityLevel),
+    minWage: Math.round(BASE_MIN_WAGE * s.market.priceLevel),
+    productPrices: Object.fromEntries(PRODUCTS.map((p) => [p.id, productMarketPrice(s, p.id)])),
+  };
+}

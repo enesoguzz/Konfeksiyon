@@ -1,0 +1,101 @@
+import React from 'react';
+import { ScrollView, Text, View } from 'react-native';
+import { MACHINES, ROLE_NAMES, formatTL, machineDefById, workerMonthlyCost, facilityByLevel } from '../../engine';
+import { Bar, Button, Card, Muted, Pill, Row, styles } from '../components';
+import { useGame, useGameState } from '../GameContext';
+import { colors, space } from '../theme';
+
+export function EkipScreen() {
+  const s = useGameState();
+  const { dispatch } = useGame();
+
+  return (
+    <ScrollView contentContainerStyle={{ padding: space(4) }}>
+      <Card title={`👷 Ekip (${s.workers.length}/${facilityByLevel(s.facilityLevel).maxWorkers})`}>
+        {s.workers.map((w) => (
+          <View key={w.id} style={{ marginBottom: space(3) }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Text style={styles.h}>{w.name}</Text>
+              <Row>
+                <Pill text={ROLE_NAMES[w.role]} />
+                {!w.insured && <Pill text="Sigortasız" tone="bad" />}
+              </Row>
+            </Row>
+            <Row style={{ marginTop: 3 }}>
+              <Text style={[styles.muted, { width: 52 }]}>Beceri</Text>
+              <Bar value={w.skill} color={colors.ink} />
+              <Text style={[styles.muted, { width: 52 }]}> Moral</Text>
+              <Bar value={w.morale} color={w.morale < 0.35 ? colors.bad : colors.good} />
+            </Row>
+            <Row style={{ justifyContent: 'space-between', marginTop: 4 }}>
+              <Muted>
+                Maaş {formatTL(w.wage)} · Maliyet {formatTL(workerMonthlyCost(w))}/ay
+              </Muted>
+              <Row>
+                <Button small kind="ghost" label={w.insured ? 'Sigortadan çık' : 'Sigortala'} onPress={() => dispatch({ type: 'setInsured', workerId: w.id, insured: !w.insured })} />
+                <Button small kind="bad" label="Çıkar" onPress={() => dispatch({ type: 'fireWorker', workerId: w.id })} />
+              </Row>
+            </Row>
+          </View>
+        ))}
+      </Card>
+
+      <Card title="🙋 İş Arayanlar">
+        <Muted>Liste her hafta yenilenir.</Muted>
+        {s.candidates.map((c, i) => (
+          <View key={c.id} style={{ marginTop: space(3) }}>
+            <Row style={{ justifyContent: 'space-between' }}>
+              <Text style={styles.h}>{c.name}</Text>
+              <Pill text={ROLE_NAMES[c.role]} />
+            </Row>
+            {'quip' in c && c.quip ? <Muted>{String(c.quip)}</Muted> : null}
+            <Row style={{ justifyContent: 'space-between', marginTop: 4 }}>
+              <Muted>
+                Beceri %{Math.round(c.skill * 100)} · İstediği {formatTL(c.wage)}
+              </Muted>
+              <Button small kind="good" label="İşe al" onPress={() => dispatch({ type: 'hireWorker', candidateIndex: i })} />
+            </Row>
+          </View>
+        ))}
+      </Card>
+
+      <Card title="⚙️ Makineler">
+        {s.machines.map((m) => {
+          const d = machineDefById(m.defId);
+          const broken = m.brokenUntilDay !== undefined && m.brokenUntilDay > s.day;
+          return (
+            <Row key={m.id} style={{ justifyContent: 'space-between', marginTop: space(2) }}>
+              <View style={{ flex: 1 }}>
+                <Text style={styles.text}>
+                  {d.name} {broken && <Text style={{ color: colors.bad }}>(arızalı)</Text>}
+                </Text>
+                <Row>
+                  <Bar value={m.condition} color={m.condition < 0.5 ? colors.warn : colors.good} height={6} />
+                </Row>
+              </View>
+              <Row>
+                <Button small kind="ghost" label="Bakım" onPress={() => dispatch({ type: 'repairMachine', machineId: m.id })} />
+                <Button small kind="ghost" label="Sat" onPress={() => dispatch({ type: 'sellMachine', machineId: m.id })} />
+              </Row>
+            </Row>
+          );
+        })}
+      </Card>
+
+      <Card title="🛒 Makine Al">
+        {MACHINES.filter((d) => d.minLevel <= s.facilityLevel).map((d) => (
+          <Row key={d.id} style={{ justifyContent: 'space-between', marginTop: space(2) }}>
+            <Text style={[styles.text, { flex: 1 }]}>
+              {d.name}
+              {'\n'}
+              <Text style={styles.muted}>
+                ~{formatTL(d.price * (0.5 + (0.5 * s.market.usdTry) / 43))} · {d.seats} kişilik · hız ×{d.speed}
+              </Text>
+            </Text>
+            <Button small label="Al" onPress={() => dispatch({ type: 'buyMachine', machineDefId: d.id })} />
+          </Row>
+        ))}
+      </Card>
+    </ScrollView>
+  );
+}
