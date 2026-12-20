@@ -4,25 +4,26 @@ import { SafeAreaView } from 'react-native-safe-area-context';
 import { dateLabel, formatTLShort } from '../engine';
 import { Button, Muted, Row, Stat } from './components';
 import { useGame, useGameState } from './GameContext';
+import { Icon, type IconName } from './icons';
+import { IntroScreen } from './IntroScreen';
+import { WorkshopScene } from './scene/WorkshopScene';
 import { AtolyeScreen } from './screens/AtolyeScreen';
 import { DepoScreen } from './screens/DepoScreen';
 import { EkipScreen } from './screens/EkipScreen';
 import { FinansScreen } from './screens/FinansScreen';
 import { HaberScreen } from './screens/HaberScreen';
 import { SiparisScreen } from './screens/SiparisScreen';
-import { IntroScreen } from './IntroScreen';
-import { WorkshopScene } from './scene/WorkshopScene';
 import { isMuted, onMutedChange, setMuted } from './sound';
-import { colors, space } from './theme';
+import { colors, fonts, space } from './theme';
 
-const TABS = [
-  { id: 'atolye', label: 'Atölye', icon: '🏭', C: AtolyeScreen },
-  { id: 'siparis', label: 'Sipariş', icon: '📨', C: SiparisScreen },
-  { id: 'depo', label: 'Depo', icon: '🧶', C: DepoScreen },
-  { id: 'ekip', label: 'Ekip', icon: '👷', C: EkipScreen },
-  { id: 'finans', label: 'Finans', icon: '💰', C: FinansScreen },
-  { id: 'haber', label: 'Haberler', icon: '📰', C: HaberScreen },
-] as const;
+const TABS: { id: string; label: string; icon: IconName; C: React.ComponentType }[] = [
+  { id: 'atolye', label: 'Atölye', icon: 'machine', C: AtolyeScreen },
+  { id: 'siparis', label: 'Sipariş', icon: 'clipboard', C: SiparisScreen },
+  { id: 'depo', label: 'Depo', icon: 'roll', C: DepoScreen },
+  { id: 'ekip', label: 'Ekip', icon: 'people', C: EkipScreen },
+  { id: 'finans', label: 'Finans', icon: 'cheque', C: FinansScreen },
+  { id: 'haber', label: 'Defter', icon: 'news', C: HaberScreen },
+];
 
 export function GameShell() {
   const { loading, state } = useGame();
@@ -49,7 +50,7 @@ function MuteButton() {
   useEffect(() => onMutedChange(setM), []);
   return (
     <Pressable onPress={() => setMuted(!m)} hitSlop={8} style={st.mute} accessibilityLabel={m ? 'Sesi aç' : 'Sesi kapat'}>
-      <Text style={{ fontSize: 16 }}>{m ? '🔇' : '🔊'}</Text>
+      <Icon name={m ? 'mute' : 'sound'} size={18} color={colors.inkSoft} />
     </Pressable>
   );
 }
@@ -57,7 +58,7 @@ function MuteButton() {
 function Loaded() {
   const s = useGameState();
   const { nextDay } = useGame();
-  const [tab, setTab] = useState<(typeof TABS)[number]['id']>('atolye');
+  const [tab, setTab] = useState('atolye');
   const [sceneOpen, setSceneOpen] = useState(true);
   const Active = TABS.find((t) => t.id === tab)!.C;
   const offers = s.orders.filter((o) => o.status === 'offered').length;
@@ -68,30 +69,34 @@ function Loaded() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top', 'bottom']}>
       <View style={st.header}>
         <Row style={{ justifyContent: 'space-between' }}>
-          <View>
-            <Text style={st.company}>{s.companyName}</Text>
+          <View style={{ flex: 1 }}>
+            <Text style={st.company} numberOfLines={1}>
+              {s.companyName}
+            </Text>
             <Text style={st.date}>{dateLabel(s.day)}</Text>
           </View>
           <Row>
-            <MuteButton />
-            <Button small label="+1 gün" onPress={() => nextDay(1)} />
-            <Button small kind="ghost" label="+7" onPress={() => nextDay(7)} />
+            <Button small label="Ertesi gün" onPress={() => nextDay(1)} />
+            <Button small kind="ghost" label="1 hafta" onPress={() => nextDay(7)} />
           </Row>
         </Row>
-        <Row style={{ marginTop: space(3) }}>
+        <Row style={{ marginTop: space(3), alignItems: 'flex-start' }}>
           <Stat label="Kasa" value={formatTLShort(s.cash)} tone={s.cash < 0 ? 'bad' : undefined} />
           <Stat label="Alacak" value={formatTLShort(openRecv)} />
           <Stat label="İtibar" value={`%${Math.round(s.reputation * 100)}`} />
-          <Stat label="Sektör" value={sector > 1.1 ? '📈 İyi' : sector < 0.85 ? '📉 Kötü' : '➖ Orta'} tone={sector < 0.85 ? 'bad' : sector > 1.1 ? 'good' : undefined} />
+          <Stat label="Piyasa" value={sector > 1.1 ? 'Canlı' : sector < 0.85 ? 'Durgun' : 'Normal'} tone={sector < 0.85 ? 'bad' : sector > 1.1 ? 'good' : undefined} />
         </Row>
-        <Muted>
-          Dolar ₺{s.market.usdTry.toFixed(2)} · Aylık enflasyon %{(s.market.monthlyInflation * 100).toFixed(1)}
-        </Muted>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Muted>
+            Dolar ₺{s.market.usdTry.toFixed(2)} · Aylık enflasyon %{(s.market.monthlyInflation * 100).toFixed(1)}
+          </Muted>
+          <MuteButton />
+        </Row>
       </View>
 
       {sceneOpen && <WorkshopScene state={s} closeUp />}
       <Pressable onPress={() => setSceneOpen((v) => !v)} style={st.sceneToggle}>
-        <Text style={st.sceneToggleText}>{sceneOpen ? '▲ Sahneyi gizle' : '▼ Atölyeyi göster'}</Text>
+        <Text style={st.sceneToggleText}>{sceneOpen ? 'Atölye görünümünü gizle' : 'Atölyeyi göster'}</Text>
       </Pressable>
 
       <View style={{ flex: 1 }}>
@@ -99,17 +104,20 @@ function Loaded() {
       </View>
 
       <View style={st.tabbar}>
-        {TABS.map((t) => (
-          <Pressable key={t.id} onPress={() => setTab(t.id)} style={st.tab}>
-            <Text style={{ fontSize: 20, opacity: tab === t.id ? 1 : 0.5 }}>{t.icon}</Text>
-            <Text style={[st.tabLabel, tab === t.id && { color: colors.accent }]}>{t.label}</Text>
-            {t.id === 'siparis' && offers > 0 && (
-              <View style={st.badge}>
-                <Text style={st.badgeText}>{offers}</Text>
-              </View>
-            )}
-          </Pressable>
-        ))}
+        {TABS.map((t) => {
+          const active = tab === t.id;
+          return (
+            <Pressable key={t.id} onPress={() => setTab(t.id)} style={[st.tab, active && st.tabActive]}>
+              <Icon name={t.icon} size={22} color={active ? colors.primary : '#8A8C85'} strokeWidth={active ? 2 : 1.6} />
+              <Text style={[st.tabLabel, active && { color: colors.primary }]}>{t.label}</Text>
+              {t.id === 'siparis' && offers > 0 && (
+                <View style={st.badge}>
+                  <Text style={st.badgeText}>{offers}</Text>
+                </View>
+              )}
+            </Pressable>
+          );
+        })}
       </View>
 
       <EventModal />
@@ -128,12 +136,13 @@ function EventModal() {
       <View style={st.backdrop}>
         {ev && (
           <View style={st.sheet}>
-            <Text style={st.evKicker}>📰 SON DAKİKA</Text>
+            <View style={st.tape} />
+            <Text style={st.evKicker}>Atölyeden haber · {dateLabel(ev.day)}</Text>
             <Text style={st.evTitle}>{ev.title}</Text>
             <Text style={st.evText}>{ev.text}</Text>
             <View style={{ gap: space(2), marginTop: space(4) }}>
-              {ev.choices.map((c) => (
-                <Button key={c.id} label={c.label} onPress={() => dispatch({ type: 'resolveEvent', instanceId: ev.instanceId, choiceId: c.id })} />
+              {ev.choices.map((c, i) => (
+                <Button key={c.id} kind={i === 0 ? 'primary' : 'ghost'} label={c.label} onPress={() => dispatch({ type: 'resolveEvent', instanceId: ev.instanceId, choiceId: c.id })} />
               ))}
             </View>
           </View>
@@ -150,13 +159,14 @@ function GameOverModal() {
     <Modal visible={!!s.gameOver} transparent animationType="fade">
       <View style={st.backdrop}>
         <View style={st.sheet}>
-          <Text style={st.evTitle}>🪦 Atölye kapandı</Text>
+          <View style={[st.tape, { backgroundColor: colors.bad }]} />
+          <Text style={st.evTitle}>Atölye kapandı</Text>
           <Text style={st.evText}>{s.gameOver?.reason}</Text>
           <Muted>
             {s.day} gün dayandın · {s.stats.ordersDelivered} sipariş teslim ettin · {s.stats.unitsProduced} ürün diktin.
           </Muted>
           <View style={{ marginTop: space(4) }}>
-            <Button label="Yeniden başla (bu sefer akıllıca)" onPress={() => restart(s.companyName)} />
+            <Button label="Yeniden başla" onPress={() => restart(s.companyName)} />
           </View>
         </View>
       </View>
@@ -173,28 +183,30 @@ function Toast() {
   }, [toast, clearToast]);
   if (!toast) return null;
   return (
-    <Pressable onPress={clearToast} style={[st.toast, { backgroundColor: toast.ok ? colors.good : colors.bad }]}>
-      <Text style={{ color: '#fff', fontWeight: '600' }}>{toast.text}</Text>
+    <Pressable onPress={clearToast} style={[st.toast, { borderLeftColor: toast.ok ? colors.good : colors.bad }]}>
+      <Text style={{ color: '#fff', fontFamily: fonts.medium, fontSize: 14 }}>{toast.text}</Text>
     </Pressable>
   );
 }
 
 const st = StyleSheet.create({
-  header: { paddingHorizontal: space(4), paddingTop: space(2), paddingBottom: space(3), borderBottomWidth: 1, borderColor: colors.line, backgroundColor: colors.card },
-  company: { fontSize: 18, fontWeight: '800', color: colors.ink },
-  date: { fontSize: 12, color: colors.inkSoft },
-  tabbar: { flexDirection: 'row', borderTopWidth: 1, borderColor: colors.line, backgroundColor: colors.card, paddingVertical: space(1.5) },
-  tab: { flex: 1, alignItems: 'center' },
-  tabLabel: { fontSize: 10, color: colors.inkSoft, marginTop: 2, fontWeight: '600' },
-  badge: { position: 'absolute', top: -2, right: 12, backgroundColor: colors.accent, borderRadius: 8, paddingHorizontal: 5 },
-  badgeText: { color: '#fff', fontSize: 10, fontWeight: '800' },
-  backdrop: { flex: 1, backgroundColor: 'rgba(20,24,36,0.55)', justifyContent: 'center', padding: space(5) },
-  sheet: { backgroundColor: colors.card, borderRadius: 18, padding: space(5), borderTopWidth: 6, borderTopColor: colors.accent },
-  evKicker: { color: colors.accent, fontWeight: '800', fontSize: 11, letterSpacing: 1 },
-  evTitle: { fontSize: 22, fontWeight: '800', color: colors.ink, marginTop: space(1) },
-  evText: { fontSize: 15, color: colors.ink, lineHeight: 22, marginTop: space(2) },
-  mute: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line },
-  sceneToggle: { alignItems: 'center', paddingVertical: 3, backgroundColor: colors.card, borderBottomWidth: 1, borderColor: colors.line },
-  sceneToggleText: { fontSize: 11, color: colors.inkSoft, fontWeight: '600' },
-  toast: { position: 'absolute', left: space(4), right: space(4), bottom: 90, padding: space(3), borderRadius: 12 },
+  header: { paddingHorizontal: space(4), paddingTop: space(2), paddingBottom: space(2), backgroundColor: colors.card },
+  company: { fontSize: 23, fontFamily: fonts.title, color: colors.ink },
+  date: { fontSize: 12, color: colors.inkSoft, fontFamily: fonts.body },
+  tabbar: { flexDirection: 'row', borderTopWidth: 1, borderColor: colors.line, backgroundColor: colors.card },
+  tab: { flex: 1, alignItems: 'center', paddingVertical: space(2), borderTopWidth: 3, borderTopColor: 'transparent' },
+  tabActive: { borderTopColor: colors.accent },
+  tabLabel: { fontSize: 12, color: '#8A8C85', marginTop: 2, fontFamily: fonts.medium },
+  badge: { position: 'absolute', top: 4, right: 10, backgroundColor: colors.bad, borderRadius: 8, minWidth: 16, paddingHorizontal: 4, alignItems: 'center' },
+  badgeText: { color: '#fff', fontSize: 11, fontFamily: fonts.semi },
+  backdrop: { flex: 1, backgroundColor: 'rgba(20,21,18,0.6)', justifyContent: 'center', padding: space(5) },
+  sheet: { backgroundColor: colors.card, borderRadius: 6, padding: space(5), paddingTop: space(6), overflow: 'hidden' },
+  tape: { position: 'absolute', top: 0, left: 0, right: 0, height: 8, backgroundColor: colors.accent },
+  evKicker: { color: colors.inkSoft, fontFamily: fonts.medium, fontSize: 13 },
+  evTitle: { fontSize: 30, lineHeight: 32, fontFamily: fonts.title, color: colors.ink, marginTop: space(1) },
+  evText: { fontSize: 16, color: colors.ink, lineHeight: 24, marginTop: space(2), fontFamily: fonts.body },
+  mute: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
+  sceneToggle: { alignItems: 'center', paddingVertical: 4, backgroundColor: colors.card, borderBottomWidth: 1, borderColor: colors.line },
+  sceneToggleText: { fontSize: 12, color: colors.inkSoft, fontFamily: fonts.medium },
+  toast: { position: 'absolute', left: space(4), right: space(4), bottom: 84, padding: space(3), borderRadius: 4, backgroundColor: colors.ink, borderLeftWidth: 5 },
 });

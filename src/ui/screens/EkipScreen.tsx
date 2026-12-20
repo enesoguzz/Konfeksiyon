@@ -11,7 +11,7 @@ export function EkipScreen() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: space(4) }}>
-      <Card title={`👷 Ekip (${s.workers.length}/${facilityByLevel(s.facilityLevel).maxWorkers})`}>
+      <Card icon="people" title={`Ekip (${s.workers.length}/${facilityByLevel(s.facilityLevel).maxWorkers})`}>
         {s.workers.map((w) => (
           <View key={w.id} style={{ marginBottom: space(3) }}>
             <Row style={{ justifyContent: 'space-between' }}>
@@ -40,7 +40,7 @@ export function EkipScreen() {
         ))}
       </Card>
 
-      <Card title="🙋 İş Arayanlar">
+      <Card icon="clipboard" title="İş arayanlar">
         <Muted>Liste her hafta yenilenir.</Muted>
         {s.candidates.map((c, i) => (
           <View key={c.id} style={{ marginTop: space(3) }}>
@@ -59,7 +59,7 @@ export function EkipScreen() {
         ))}
       </Card>
 
-      <Card title="⚙️ Makineler">
+      <Card icon="gear" title="Makineler">
         {s.machines.map((m) => {
           const d = machineDefById(m.defId);
           const broken = m.brokenUntilDay !== undefined && m.brokenUntilDay > s.day;
@@ -82,7 +82,7 @@ export function EkipScreen() {
         })}
       </Card>
 
-      <Card title="🛒 Makine Al">
+      <Card icon="machine" title="Makine al">
         {MACHINES.filter((d) => d.minLevel <= s.facilityLevel).map((d) => (
           <Row key={d.id} style={{ justifyContent: 'space-between', marginTop: space(2) }}>
             <Text style={[styles.text, { flex: 1 }]}>

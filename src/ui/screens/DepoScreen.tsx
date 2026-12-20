@@ -12,7 +12,7 @@ export function DepoScreen() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: space(4) }}>
-      <Card title="🧶 Hammadde">
+      <Card icon="roll" title="Hammadde">
         <Muted>Kumaşçı fiyatları kura ve piyasaya göre her gün değişir.</Muted>
         {MATERIALS.map((m) => {
           const step = m.kind === 'fabric' ? [100, 500] : m.id === 'iplik' ? [20, 100] : [500, 2000];
@@ -35,7 +35,7 @@ export function DepoScreen() {
         })}
       </Card>
 
-      <Card title="👕 Mamul Stok">
+      <Card icon="box" title="Mamul stok">
         {stocked.length === 0 && <Muted>Depo boş.</Muted>}
         {stocked.map((p) => {
           const good = s.stock.good[p.id] ?? 0;
@@ -43,7 +43,7 @@ export function DepoScreen() {
           return (
             <Row key={p.id} style={{ justifyContent: 'space-between', marginTop: space(3) }}>
               <Text style={[styles.text, { flex: 1 }]}>
-                {p.emoji} {p.name}
+                {p.name}
                 {'\n'}
                 <Text style={styles.muted}>
                   Sağlam {good} · Defolu {bad} · Piyasa {formatTL(productMarketPrice(s, p.id))}

@@ -3,7 +3,7 @@ import { ScrollView, Text, TextInput, View } from 'react-native';
 import { factoringQuote, formatTL, maxLoan, monthlyPayroll, totalDebt } from '../../engine';
 import { Button, Card, Muted, Pill, Row, styles } from '../components';
 import { useGame, useGameState } from '../GameContext';
-import { colors, space } from '../theme';
+import { colors, fonts, space } from '../theme';
 
 const LEDGER_NAMES: Record<string, string> = {
   orderSales: 'Sipariş tahsilatı',
@@ -31,19 +31,19 @@ export function FinansScreen() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: space(4) }}>
-      <Card title="📊 Gelir – Gider (başlangıçtan beri)">
+      <Card icon="chart" title="Gelir – gider (başlangıçtan beri)">
         {Object.entries(s.stats.ledger)
           .sort((a, b) => b[1] - a[1])
           .map(([k, v]) => (
             <Row key={k} style={{ justifyContent: 'space-between' }}>
               <Text style={styles.text}>{LEDGER_NAMES[k] ?? k}</Text>
-              <Text style={{ color: v >= 0 ? colors.good : colors.bad, fontWeight: '700' }}>{formatTL(v)}</Text>
+              <Text style={{ color: v >= 0 ? colors.good : colors.bad, fontFamily: fonts.semi, fontSize: 15 }}>{formatTL(v)}</Text>
             </Row>
           ))}
         <Muted>Aylık maaş yükü: {formatTL(monthlyPayroll(s))} · Batık alacak: {formatTL(s.stats.badDebt)}</Muted>
       </Card>
 
-      <Card title={`🧾 Alacaklar (${open.length})`}>
+      <Card icon="cheque" title={`Alacaklar (${open.length})`}>
         {open.length === 0 && <Muted>Açık alacak yok.</Muted>}
         {open.map((r) => {
           const c = s.clients.find((x) => x.id === r.clientId)!;
@@ -68,7 +68,7 @@ export function FinansScreen() {
         })}
       </Card>
 
-      <Card title="🏦 Banka">
+      <Card icon="bank" title="Banka">
         <Muted>Kredi limiti: {formatTL(limit)} · Toplam borç: {formatTL(totalDebt(s))}</Muted>
         <Row style={{ marginTop: space(2) }}>
           {[100_000, 500_000, 2_000_000].map((a) => (
@@ -85,7 +85,7 @@ export function FinansScreen() {
         ))}
       </Card>
 
-      <Card title="✨ Kendi Markan">
+      <Card icon="tag" title="Kendi markan">
         {s.brand ? (
           <>
             <Text style={styles.h}>{s.brand.name}</Text>
@@ -104,7 +104,7 @@ export function FinansScreen() {
               onChangeText={setBrandName}
               placeholder="Marka adı"
               placeholderTextColor={colors.inkSoft}
-              style={{ borderWidth: 1, borderColor: colors.line, borderRadius: 10, padding: space(3), marginVertical: space(2), color: colors.ink }}
+              style={{ borderWidth: 1, borderColor: colors.line, borderRadius: 4, padding: space(3), marginVertical: space(2), color: colors.ink, fontFamily: fonts.body, fontSize: 16 }}
             />
             <Button label="Markayı kur" disabled={s.facilityLevel < 4} onPress={() => dispatch({ type: 'launchBrand', name: brandName })} />
           </>

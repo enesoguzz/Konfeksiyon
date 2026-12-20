@@ -17,7 +17,7 @@ import {
 } from '../../engine';
 import { Bar, Button, Card, Muted, Pill, Row, Stat, styles } from '../components';
 import { useGame, useGameState } from '../GameContext';
-import { colors, space } from '../theme';
+import { colors, fonts, space } from '../theme';
 
 export function AtolyeScreen() {
   const s = useGameState();
@@ -30,7 +30,7 @@ export function AtolyeScreen() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: space(4) }}>
-      <Card title={`🏚️ ${facility.name}`} right={<Pill text={`Seviye ${s.facilityLevel}`} tone="accent" />}>
+      <Card icon="building" title={facility.name} right={<Pill text={`Seviye ${s.facilityLevel}`} tone="accent" />}>
         <Muted>{facility.description}</Muted>
         <Row style={{ marginTop: space(3) }}>
           <Stat label="Çalışan" value={`${s.workers.length}/${facility.maxWorkers}`} />
@@ -40,7 +40,7 @@ export function AtolyeScreen() {
         <Muted>Günlük genel gider: {formatTL(dailyOverhead(s))}</Muted>
       </Card>
 
-      <Card title="🧵 Üretim Hattı">
+      <Card icon="machine" title="Üretim hattı">
         {STAGES.map((st) => {
           const wip = s.lots.reduce((a, l) => a + l.queue[st], 0);
           const workers = s.workers.filter((w) => w.role === st).length;
@@ -52,37 +52,35 @@ export function AtolyeScreen() {
               <Row style={{ justifyContent: 'space-between' }}>
                 <Text style={styles.h}>{STAGE_NAMES[st]}</Text>
                 <Muted>
-                  👷 {workers} · 🪑 {seats} · bekleyen {wip}
+                  {workers} kişi · {seats} istasyon · bekleyen {wip}
                 </Muted>
               </Row>
               <Row style={{ marginTop: 4 }}>
                 <Bar value={cap[st] / maxCap} color={colors.stage[st]} height={10} />
                 <Text style={[styles.muted, { width: 70, textAlign: 'right' }]}>{Math.round(cap[st])} dk</Text>
               </Row>
-              {workers > seats && <Text style={{ color: colors.warn, fontSize: 12 }}>⚠️ {workers - seats} işçi makine bekliyor</Text>}
+              {workers > seats && <Text style={{ color: colors.warn, fontSize: 13, fontFamily: fonts.medium }}>{workers - seats} işçi makine bekliyor</Text>}
             </View>
           );
         })}
         <Muted>
           Günlük tahmini çıktı:{' '}
-          {available.map((p) => `${p.emoji} ${estimatedDailyOutput(s, p.id)}`).join('  ')}
+          {available.map((p) => `${p.name} ${estimatedDailyOutput(s, p.id)}`).join(' · ')}
         </Muted>
       </Card>
 
-      <Card title="📋 Kesimdeki Partiler">
+      <Card icon="scissors" title="Hattaki partiler">
         {s.lots.length === 0 && <Muted>Hat boş. Siparişler sekmesinden ya da aşağıdan stoğa üretim başlat.</Muted>}
         {s.lots.map((l) => (
           <LotRow key={l.id} lot={l} />
         ))}
       </Card>
 
-      <Card title="📦 Stoğa Üret">
+      <Card icon="box" title="Stoğa üret">
         <Muted>Siparişsiz üretim: elinde mal olur, partiye ya da (markan varsa) mağazana satarsın.</Muted>
         {available.map((p) => (
           <Row key={p.id} style={{ justifyContent: 'space-between', marginTop: space(2) }}>
-            <Text style={styles.text}>
-              {p.emoji} {p.name}
-            </Text>
+            <Text style={styles.text}>{p.name}</Text>
             <Row>
               <Button small kind="ghost" label="+100" onPress={() => dispatch({ type: 'startLot', productId: p.id, quantity: 100 })} />
               <Button small kind="ghost" label="+500" onPress={() => dispatch({ type: 'startLot', productId: p.id, quantity: 500 })} />
@@ -92,7 +90,7 @@ export function AtolyeScreen() {
       </Card>
 
       {next && (
-        <Card title={`🏗️ Büyü: ${next.name}`}>
+        <Card icon="building" title={`Büyü: ${next.name}`}>
           <Muted>{next.description}</Muted>
           <Muted>Açılanlar: {next.unlocks.join(', ')}</Muted>
           <Muted>
@@ -118,7 +116,7 @@ function LotRow({ lot }: { lot: Lot }) {
     <View style={{ marginBottom: space(3) }}>
       <Row style={{ justifyContent: 'space-between' }}>
         <Text style={styles.h}>
-          {p.emoji} {total} {p.name}
+          {total} {p.name}
         </Text>
         {lot.orderId ? <Pill text={lot.isFason ? 'Fason' : 'Sipariş'} tone="accent" /> : <Pill text="Stok" />}
       </Row>

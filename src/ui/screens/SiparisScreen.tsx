@@ -10,9 +10,9 @@ import {
   type GameState,
   type Order,
 } from '../../engine';
-import { Bar, Button, Card, Muted, Pill, Row, styles } from '../components';
+import { Bar, Button, Card, Muted, Pill, Row, SectionTitle, styles } from '../components';
 import { useGame, useGameState } from '../GameContext';
-import { colors, space } from '../theme';
+import { colors, fonts, space } from '../theme';
 
 function clientOf(s: GameState, o: Order) {
   return s.clients.find((c) => c.id === o.clientId)!;
@@ -30,20 +30,20 @@ export function SiparisScreen() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: space(4) }}>
-      <Text style={[styles.h, { marginBottom: space(2) }]}>📨 Gelen Teklifler</Text>
+      <SectionTitle icon="clipboard">Gelen teklifler</SectionTitle>
       {offers.length === 0 && <Muted>Şu an teklif yok. Telefon çalar, merak etme.</Muted>}
       {offers.map((o) => (
         <OfferCard key={o.id} o={o} />
       ))}
 
-      <Text style={[styles.h, { marginVertical: space(2) }]}>🧾 Aktif Siparişler</Text>
+      <SectionTitle icon="scissors">Aktif siparişler</SectionTitle>
       {active.length === 0 && <Muted>Aktif sipariş yok.</Muted>}
       {active.map((o) => (
         <ActiveCard key={o.id} o={o} />
       ))}
 
       {done.length > 0 && (
-        <Card title="✅ Son Teslimatlar">
+        <Card icon="box" title="Son teslimatlar">
           {done.map((o) => (
             <Muted key={o.id}>
               {clientOf(s, o).name}: {o.deliveredQty} {productById(o.productId).name} · gün {o.deliveredDay}
@@ -62,14 +62,14 @@ function OfferCard({ o }: { o: Order }) {
   const p = productById(o.productId);
   const matCost = o.isFason ? 0 : productMaterialCost(s, p.id);
   const margin = o.unitPrice - matCost;
-  const stars = '★'.repeat(Math.round(c.reliability * 5)).padEnd(5, '☆');
+  const stars = Math.round(c.reliability * 5);
   return (
     <Card
-      title={`${p.emoji} ${o.quantity} × ${p.name}`}
+      title={`${o.quantity} × ${p.name}`}
       right={<Row>{o.isFason && <Pill text="Fason" tone="accent" />}<Pill text={vadeText(o)} tone={o.paymentTermDays > 90 ? 'warn' : 'ink'} /></Row>}
     >
       <Text style={styles.text}>
-        {c.name} <Text style={{ color: colors.warn }}>{stars}</Text>
+        {c.name} <Text style={{ color: colors.inkSoft, fontSize: 13 }}>· ödeme güveni {stars}/5</Text>
       </Text>
       <Muted>
         Birim {formatTL(o.unitPrice)} · Toplam {formatTL(orderValue(o))} · Teslim {o.dueDay - s.day} gün
@@ -103,7 +103,7 @@ function ActiveCard({ o }: { o: Order }) {
   const daysLeft = o.dueDay - s.day;
   const missing = toStart > 0 ? missingMaterials(s, p.id, toStart, o.isFason) : [];
   return (
-    <Card title={`${p.emoji} ${o.quantity} × ${p.name}`} right={<Pill text={daysLeft >= 0 ? `${daysLeft} gün` : `${-daysLeft} gün gecikti`} tone={daysLeft < 0 ? 'bad' : daysLeft < 4 ? 'warn' : 'good'} />}>
+    <Card title={`${o.quantity} × ${p.name}`} right={<Pill text={daysLeft >= 0 ? `${daysLeft} gün` : `${-daysLeft} gün gecikti`} tone={daysLeft < 0 ? 'bad' : daysLeft < 4 ? 'warn' : 'good'} />}>
       <Text style={styles.text}>{c.name}</Text>
       <Row style={{ marginTop: space(2) }}>
         <Bar value={ready / o.quantity} color={colors.good} height={10} />
@@ -113,7 +113,7 @@ function ActiveCard({ o }: { o: Order }) {
       </Row>
       <Muted>Hatta: {inLots} adet</Muted>
       {missing.length > 0 && (
-        <Text style={{ color: colors.bad, fontSize: 12 }}>Eksik: {missing.map((m) => `${m.name} ${Math.ceil(m.missing)}`).join(', ')} (Depo sekmesi)</Text>
+        <Text style={{ color: colors.bad, fontSize: 13, fontFamily: fonts.medium }}>Eksik: {missing.map((m) => `${m.name} ${Math.ceil(m.missing)}`).join(', ')} (Depo sekmesi)</Text>
       )}
       <Row style={{ marginTop: space(3) }}>
         {toStart > 0 && (

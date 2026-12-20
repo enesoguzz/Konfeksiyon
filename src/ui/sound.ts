@@ -53,7 +53,7 @@ export function startAmbience(): void {
   if (!p) return;
   try {
     p.loop = true;
-    p.volume = 0.25;
+    p.volume = 0.5;
     p.play();
   } catch {
     /* yoksay */
