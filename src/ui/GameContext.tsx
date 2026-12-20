@@ -7,6 +7,7 @@ import {
   type GameState,
 } from '../engine';
 import type { SaveRepository } from '../persistence';
+import { play } from './sound';
 
 const SLOT = 'ana';
 
@@ -59,7 +60,10 @@ export function GameProvider({ repo, children }: { repo: SaveRepository; childre
     const cur = stateRef.current;
     if (!cur) return false;
     const r = applyAction(cur, a);
-    if (r.ok) setState(r.state);
+    if (r.ok) {
+      setState(r.state);
+      if (r.state.cash > cur.cash && a.type !== 'takeLoan') play('cash', 0.6);
+    }
     if (r.message || !r.ok) setToast({ text: r.message ?? 'Olmadı.', ok: r.ok });
     return r.ok;
   }, []);

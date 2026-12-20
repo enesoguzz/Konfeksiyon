@@ -10,6 +10,9 @@ import { EkipScreen } from './screens/EkipScreen';
 import { FinansScreen } from './screens/FinansScreen';
 import { HaberScreen } from './screens/HaberScreen';
 import { SiparisScreen } from './screens/SiparisScreen';
+import { IntroScreen } from './IntroScreen';
+import { WorkshopScene } from './scene/WorkshopScene';
+import { isMuted, onMutedChange, setMuted } from './sound';
 import { colors, space } from './theme';
 
 const TABS = [
@@ -31,13 +34,31 @@ export function GameShell() {
       </View>
     );
   }
+  return <WithIntro />;
+}
+
+function WithIntro() {
+  const s = useGameState();
+  const [introDone, setIntroDone] = useState(false);
+  if (!introDone) return <IntroScreen state={s} onDone={() => setIntroDone(true)} />;
   return <Loaded />;
+}
+
+function MuteButton() {
+  const [m, setM] = useState(isMuted());
+  useEffect(() => onMutedChange(setM), []);
+  return (
+    <Pressable onPress={() => setMuted(!m)} hitSlop={8} style={st.mute} accessibilityLabel={m ? 'Sesi aç' : 'Sesi kapat'}>
+      <Text style={{ fontSize: 16 }}>{m ? '🔇' : '🔊'}</Text>
+    </Pressable>
+  );
 }
 
 function Loaded() {
   const s = useGameState();
   const { nextDay } = useGame();
   const [tab, setTab] = useState<(typeof TABS)[number]['id']>('atolye');
+  const [sceneOpen, setSceneOpen] = useState(true);
   const Active = TABS.find((t) => t.id === tab)!.C;
   const offers = s.orders.filter((o) => o.status === 'offered').length;
   const openRecv = s.receivables.filter((r) => r.status === 'open').reduce((a, r) => a + r.amount, 0);
@@ -52,6 +73,7 @@ function Loaded() {
             <Text style={st.date}>{dateLabel(s.day)}</Text>
           </View>
           <Row>
+            <MuteButton />
             <Button small label="+1 gün" onPress={() => nextDay(1)} />
             <Button small kind="ghost" label="+7" onPress={() => nextDay(7)} />
           </Row>
@@ -66,6 +88,11 @@ function Loaded() {
           Dolar ₺{s.market.usdTry.toFixed(2)} · Aylık enflasyon %{(s.market.monthlyInflation * 100).toFixed(1)}
         </Muted>
       </View>
+
+      {sceneOpen && <WorkshopScene state={s} closeUp />}
+      <Pressable onPress={() => setSceneOpen((v) => !v)} style={st.sceneToggle}>
+        <Text style={st.sceneToggleText}>{sceneOpen ? '▲ Sahneyi gizle' : '▼ Atölyeyi göster'}</Text>
+      </Pressable>
 
       <View style={{ flex: 1 }}>
         <Active />
@@ -166,5 +193,8 @@ const st = StyleSheet.create({
   evKicker: { color: colors.accent, fontWeight: '800', fontSize: 11, letterSpacing: 1 },
   evTitle: { fontSize: 22, fontWeight: '800', color: colors.ink, marginTop: space(1) },
   evText: { fontSize: 15, color: colors.ink, lineHeight: 22, marginTop: space(2) },
+  mute: { width: 34, height: 34, borderRadius: 17, alignItems: 'center', justifyContent: 'center', borderWidth: 1, borderColor: colors.line },
+  sceneToggle: { alignItems: 'center', paddingVertical: 3, backgroundColor: colors.card, borderBottomWidth: 1, borderColor: colors.line },
+  sceneToggleText: { fontSize: 11, color: colors.inkSoft, fontWeight: '600' },
   toast: { position: 'absolute', left: space(4), right: space(4), bottom: 90, padding: space(3), borderRadius: 12 },
 });

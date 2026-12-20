@@ -96,7 +96,7 @@ export function newGame(opts: NewGameOptions = {}): GameState {
     s.workers.push(w);
   }
   s.materials.penye = 400;
-  s.materials.iplik = 30;
+  s.materials.iplik = 80;
   s.materials.etiket = 500;
   s.materials.ambalaj = 500;
 
