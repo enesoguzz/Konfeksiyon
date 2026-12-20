@@ -1,0 +1,102 @@
+import { STAGES_TOTAL_MINUTES, facilityByLevel, productById } from './data/catalog';
+import { siteDefById } from './data/sites';
+import { START_USD_TRY, formatTL, log, productMaterialCost, spend } from './helpers';
+import type { Rng } from './rng';
+import type { FactorySiteDef, GameState, Site, SiteDef } from './types';
+
+/** Şubenin gider endeksi: yurt dışı kura, yurt içi enflasyona bağlı */
+export function siteCostIndex(s: GameState, def: SiteDef): number {
+  return def.fx ? s.market.usdTry / START_USD_TRY : s.market.priceLevel;
+}
+
+export function siteSetupCost(s: GameState, def: SiteDef): number {
+  return Math.round(def.setupCost * siteCostIndex(s, def));
+}
+
+export function siteMonthlyCost(s: GameState, def: SiteDef): number {
+  return Math.round(def.monthlyCost * siteCostIndex(s, def));
+}
+
+/** Şube fabrikasında bir ürünün depoya teslim birim maliyeti */
+export function siteUnitCost(s: GameState, def: FactorySiteDef, productId: string): number {
+  const idx = siteCostIndex(s, def);
+  const minutes = STAGES_TOTAL_MINUTES(productById(productId));
+  return productMaterialCost(s, productId) * def.materialFactor + (minutes * def.laborRate + def.freightPerUnit) * idx;
+}
+
+/** Tam kapasitede günlük adet */
+export function siteDailyCapacity(def: FactorySiteDef, productId: string): number {
+  return Math.floor(def.dailyMinutes / STAGES_TOTAL_MINUTES(productById(productId)));
+}
+
+/** Şube açılabilir mi? Açılamıyorsa sebebini döner. */
+export function siteBlocker(s: GameState, def: SiteDef): string | undefined {
+  if (s.sites.some((x) => x.defId === def.id)) return 'Burası zaten açık.';
+  if (s.facilityLevel < def.minLevel) return `Önce ana atölye "${facilityByLevel(def.minLevel).name}" olmalı.`;
+  if (def.kind === 'factory') {
+    if (s.reputation < def.minReputation) return `Piyasa itibarı en az %${Math.round(def.minReputation * 100)} olmalı.`;
+  } else {
+    if (!s.brand) return 'Mağaza için önce kendi markanı kurmalısın.';
+    if (s.brand.awareness < def.minBrand) return `Marka itibarı en az %${Math.round(def.minBrand * 100)} olmalı.`;
+  }
+  return undefined;
+}
+
+export function openSites<K extends SiteDef['kind']>(s: GameState, kind: K): { site: Site; def: Extract<SiteDef, { kind: K }> }[] {
+  return s.sites
+    .map((site) => ({ site, def: siteDefById(site.defId) }))
+    .filter((x) => x.def.kind === kind) as { site: Site; def: Extract<SiteDef, { kind: K }> }[];
+}
+
+/** Yoldaki malın ürün bazında toplamı */
+export function inTransit(s: GameState, productId?: string): number {
+  return s.shipments.filter((x) => !productId || x.productId === productId).reduce((a, x) => a + x.qty, 0);
+}
+
+/** Günlük: varan sevkiyatlar depoya girer, şube fabrikaları üretir */
+export function runSitesDay(s: GameState, rng: Rng): void {
+  const arrived = s.shipments.filter((x) => x.arriveDay <= s.day);
+  if (arrived.length > 0) {
+    for (const sh of arrived) s.stock.good[sh.productId] = (s.stock.good[sh.productId] ?? 0) + sh.qty;
+    s.shipments = s.shipments.filter((x) => x.arriveDay > s.day);
+    for (const sh of arrived) {
+      const def = siteDefById(sh.from);
+      // Uzak yoldan gelen mal haberdir; yan sokaktan gelen her gün yazılmaz
+      if (def.kind === 'factory' && def.shipDays >= 10) {
+        log(s, 'good', `${def.short} konteyneri gümrükten çıktı: ${sh.qty} adet ${productById(sh.productId).name} depoya girdi.`);
+      }
+    }
+  }
+
+  for (const { site, def } of openSites(s, 'factory')) {
+    if (!site.productId || site.rate <= 0) continue;
+    const unitCost = siteUnitCost(s, def, site.productId);
+    const target = Math.floor(siteDailyCapacity(def, site.productId) * site.rate);
+    const affordable = Math.floor(Math.max(0, s.cash) / unitCost);
+    const units = Math.min(target, affordable);
+    if (units <= 0) {
+      if (s.day % 7 === 0) log(s, 'bad', `${def.short}: kasada para olmadığı için hat duruyor, ustalar çay içiyor.`);
+      continue;
+    }
+    spend(s, Math.round(units * unitCost), 'siteProduction');
+    const defects = Math.round(units * def.defectRate * rng.range(0.6, 1.4));
+    const good = units - defects;
+    s.stock.defect[site.productId] = (s.stock.defect[site.productId] ?? 0) + defects;
+    s.stats.unitsProduced += good;
+    if (def.shipDays <= 0) {
+      s.stock.good[site.productId] = (s.stock.good[site.productId] ?? 0) + good;
+    } else {
+      s.shipments.push({ from: def.id, productId: site.productId, qty: good, arriveDay: s.day + def.shipDays });
+    }
+  }
+}
+
+/** Ay sonu: şubelerin kira ve kadro giderleri */
+export function sitesMonthEnd(s: GameState): void {
+  let total = 0;
+  for (const site of s.sites) total += siteMonthlyCost(s, siteDefById(site.defId));
+  if (total > 0) {
+    spend(s, total, 'sites');
+    log(s, 'money', `Şubelerin aylık gideri (kira, kadro): ${formatTL(total)}`);
+  }
+}

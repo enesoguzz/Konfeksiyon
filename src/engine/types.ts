@@ -21,6 +21,8 @@ export interface MaterialDef {
   /** Fiyatın dolara ne kadar bağlı olduğu (0..1) */
   usdExposure: number;
   kind: 'fabric' | 'trim';
+  /** Sadece şube fabrikaları kullanır; ana depoda alınıp satılmaz */
+  siteOnly?: boolean;
 }
 
 export interface ProductDef {
@@ -37,6 +39,82 @@ export interface ProductDef {
   minLevel: number;
   /** Mevsimsellik: yaz/kış talep çarpanı */
   season: { summer: number; winter: number };
+  /** Ev tekstili (havlu, bornoz) sadece haritadaki ilgili fabrikada üretilir */
+  category?: 'apparel' | 'home';
+}
+
+// ---------- Harita: şubeler (fabrika ve mağazalar) ----------
+
+export type SiteId = string;
+export type RegionId = 'istanbul' | 'turkiye' | 'dunya';
+
+interface SiteDefBase {
+  id: SiteId;
+  name: string;
+  /** Haritada kısa etiket */
+  short: string;
+  region: RegionId;
+  description: string;
+  /** Açılış bedeli (TL taban) */
+  setupCost: number;
+  /** Aylık sabit gider: kira, kadro, yönetim (TL taban) */
+  monthlyCost: number;
+  /** Giderler dolara mı bağlı? (yurt dışı) */
+  fx: boolean;
+  /** Ana atölyenin en az bu seviyede olması gerekir */
+  minLevel: number;
+}
+
+/** Kendi kendine çalışan üretim tesisi: ürettiği mal sevkiyatla ana depoya gelir */
+export interface FactorySiteDef extends SiteDefBase {
+  kind: 'factory';
+  /** Piyasa itibarı şartı (0..1) */
+  minReputation: number;
+  /** Günlük toplam kapasite (standart dakika, tüm aşamalar) */
+  dailyMinutes: number;
+  /** Dakika başına işçilik + genel gider (TL taban) */
+  laborRate: number;
+  /** Hammaddeyi yerinde kaça aldığı (1 = İstanbul fiyatı) */
+  materialFactor: number;
+  /** Birim başına navlun / nakliye (TL taban) */
+  freightPerUnit: number;
+  /** Malın depoya ulaşma süresi (gün) */
+  shipDays: number;
+  defectRate: number;
+  /** Üretebildiği ürünler */
+  products: ProductId[];
+}
+
+/** Markanın perakende mağazası */
+export interface StoreSiteDef extends SiteDefBase {
+  kind: 'store';
+  /** Marka itibarı şartı (0..1) */
+  minBrand: number;
+  /** Marka itibarı tam iken günlük müşteri talebi (adet) */
+  traffic: number;
+  /** Semtin fiyat çarpanı */
+  priceMul: number;
+  /** Buradaki her satışın marka itibarına katkı çarpanı */
+  prestige: number;
+}
+
+export type SiteDef = FactorySiteDef | StoreSiteDef;
+
+export interface Site {
+  defId: SiteId;
+  openedDay: number;
+  /** Fabrika: üretilen ürün (yoksa hat duruyor) */
+  productId?: ProductId;
+  /** Fabrika: kapasite kullanım oranı 0..1 */
+  rate: number;
+}
+
+/** Yoldaki mal: şube fabrikasından ana depoya */
+export interface Shipment {
+  from: SiteId;
+  productId: ProductId;
+  qty: number;
+  arriveDay: number;
 }
 
 export interface MachineDef {
@@ -199,11 +277,17 @@ export interface Market {
 
 export interface Brand {
   name: string;
-  /** 0..1 marka bilinirliği */
+  /** 0..1 marka itibarı (bilinirlik); sattıkça artar, satmayınca söner */
   awareness: number;
   /** Mağaza/e-ticaret satış fiyat çarpanı (toptana göre) */
   retailMarkup: number;
   launchedDay: number;
+  /** Markanın bugüne kadar sattığı adet */
+  unitsSold: number;
+  /** Markanın bugüne kadar kazandırdığı net gelir */
+  revenue: number;
+  /** Son 30 günün net marka geliri (günlük hareketli toplam) */
+  recentRevenue: number;
 }
 
 export type LogKind = 'info' | 'good' | 'bad' | 'event' | 'money';
@@ -265,6 +349,12 @@ export interface GameState {
   loans: Loan[];
   market: Market;
   brand?: Brand;
+  /** Haritada açılmış şubeler (fabrikalar ve mağazalar) */
+  sites: Site[];
+  /** Şube fabrikalarından yolda olan mallar */
+  shipments: Shipment[];
+  /** Particiye son günlerde dökülen mal (adet); fiyatı kırar, zamanla erir */
+  particiGlut: number;
   pendingEvents: PendingEvent[];
   /** Olay id -> en son tetiklendiği gün (tekrar sıklığını sınırlamak için) */
   eventCooldowns: Record<string, number>;
@@ -300,6 +390,9 @@ export type Action =
   | { type: 'upgradeFacility' }
   | { type: 'launchBrand'; name: string }
   | { type: 'runCampaign'; budget: number }
+  | { type: 'openSite'; siteId: SiteId }
+  | { type: 'closeSite'; siteId: SiteId }
+  | { type: 'setSiteProduction'; siteId: SiteId; productId?: ProductId; rate: number }
   | { type: 'resolveEvent'; instanceId: string; choiceId: string }
   | { type: 'factorReceivable'; receivableId: string };
 

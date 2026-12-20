@@ -7,7 +7,15 @@ import { SAVE_VERSION, type GameState } from '../engine';
 type Migration = (raw: Record<string, unknown>) => Record<string, unknown>;
 
 const MIGRATIONS: Record<number, Migration> = {
-  // 1: (raw) => ({ ...raw, yeniAlan: varsayılan, version: 2 }),
+  // 1 → 2: harita şubeleri, sevkiyatlar ve marka istatistikleri
+  1: (raw) => ({
+    ...raw,
+    sites: [],
+    shipments: [],
+    particiGlut: 0,
+    brand: raw.brand ? { unitsSold: 0, revenue: 0, recentRevenue: 0, ...(raw.brand as object) } : undefined,
+    version: 2,
+  }),
 };
 
 export function migrate(raw: unknown): GameState {

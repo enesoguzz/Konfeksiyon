@@ -82,7 +82,7 @@ export function WorkshopScene({ state: s, running = true, lights = 1, height, cl
   const d = useMemo(() => {
     const q = { cutting: 0, sewing: 0, finishing: 0 } as Record<StageId, number>;
     for (const l of s.lots) for (const st of ['cutting', 'sewing', 'finishing'] as const) q[st] += l.queue[st];
-    const fabrics = MATERIALS.filter((m) => m.kind === 'fabric')
+    const fabrics = MATERIALS.filter((m) => m.kind === 'fabric' && !m.siteOnly)
       .map((m) => ({ id: m.id, qty: s.materials[m.id] ?? 0 }))
       .filter((f) => f.qty > 1);
     const goods = Object.values(s.stock.good).reduce((a, b) => a + b, 0) + s.lots.reduce((a, l) => a + l.done, 0);

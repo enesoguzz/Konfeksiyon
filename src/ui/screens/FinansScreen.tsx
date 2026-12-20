@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { ScrollView, Text, TextInput, View } from 'react-native';
+import React from 'react';
+import { ScrollView, Text, View } from 'react-native';
 import { factoringQuote, formatTL, maxLoan, monthlyPayroll, totalDebt } from '../../engine';
 import { Button, Card, Muted, Pill, Row, styles } from '../components';
 import { useGame, useGameState } from '../GameContext';
@@ -16,7 +16,9 @@ const LEDGER_NAMES: Record<string, string> = {
   overhead: 'Elektrik, yemek, servis',
   interest: 'Kredi faizi',
   machines: 'Makine & bakım',
-  facility: 'Taşınma / büyüme',
+  facility: 'Taşınma / büyüme / şube açılışı',
+  sites: 'Şube kira ve kadro',
+  siteProduction: 'Şube üretim maliyeti',
   marketing: 'Reklam & fuar',
   fines: 'Cezalar',
   other: 'Diğer',
@@ -25,7 +27,6 @@ const LEDGER_NAMES: Record<string, string> = {
 export function FinansScreen() {
   const s = useGameState();
   const { dispatch } = useGame();
-  const [brandName, setBrandName] = useState('');
   const open = s.receivables.filter((r) => r.status === 'open').sort((a, b) => a.dueDay - b.dueDay);
   const limit = Math.max(0, maxLoan(s) - totalDebt(s));
 
@@ -85,31 +86,6 @@ export function FinansScreen() {
         ))}
       </Card>
 
-      <Card icon="tag" title="Kendi markan">
-        {s.brand ? (
-          <>
-            <Text style={styles.h}>{s.brand.name}</Text>
-            <Muted>Bilinirlik %{(s.brand.awareness * 100).toFixed(1)} · Depodaki sağlam ürünler mağazada satılır.</Muted>
-            <Row style={{ marginTop: space(2) }}>
-              {[250_000, 1_000_000].map((b) => (
-                <Button key={b} small kind="ghost" label={`Reklam ${formatTL(b)}`} onPress={() => dispatch({ type: 'runCampaign', budget: b })} />
-              ))}
-            </Row>
-          </>
-        ) : (
-          <>
-            <Muted>Fabrika seviyesinde kendi markanı kurabilirsin. Artık başkasının etiketini değil, kendininkini dikersin.</Muted>
-            <TextInput
-              value={brandName}
-              onChangeText={setBrandName}
-              placeholder="Marka adı"
-              placeholderTextColor={colors.inkSoft}
-              style={{ borderWidth: 1, borderColor: colors.line, borderRadius: 4, padding: space(3), marginVertical: space(2), color: colors.ink, fontFamily: fonts.body, fontSize: 16 }}
-            />
-            <Button label="Markayı kur" disabled={s.facilityLevel < 4} onPress={() => dispatch({ type: 'launchBrand', name: brandName })} />
-          </>
-        )}
-      </Card>
     </ScrollView>
   );
 }

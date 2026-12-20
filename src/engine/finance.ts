@@ -1,6 +1,7 @@
 import { DAYS_PER_MONTH, MATERIALS, PRODUCTS, facilityByLevel } from './data/catalog';
 import { clamp, earn, formatTL, log, spend, workerMonthlyCost } from './helpers';
 import type { Rng } from './rng';
+import { sitesMonthEnd } from './sites';
 import type { GameState, Receivable } from './types';
 
 /** Aylık bankacılık sabitleri */
@@ -44,6 +45,8 @@ export function monthEnd(s: GameState): void {
     for (const w of s.workers) w.morale = clamp(w.morale - 0.25, 0, 1);
     log(s, 'bad', `😠 Maaşlar eksik yattı (${formatTL(s.unpaidWages)} borç). Makinacılar çay ocağında toplantı yapıyor…`);
   }
+
+  sitesMonthEnd(s);
 
   for (const loan of s.loans) {
     const interest = Math.round(loan.remaining * loan.monthlyRate);

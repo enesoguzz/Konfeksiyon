@@ -14,7 +14,7 @@ export function DepoScreen() {
     <ScrollView contentContainerStyle={{ padding: space(4) }}>
       <Card icon="roll" title="Hammadde">
         <Muted>Kumaşçı fiyatları kura ve piyasaya göre her gün değişir.</Muted>
-        {MATERIALS.map((m) => {
+        {MATERIALS.filter((m) => !m.siteOnly).map((m) => {
           const step = m.kind === 'fabric' ? [100, 500] : m.id === 'iplik' ? [20, 100] : [500, 2000];
           return (
             <Row key={m.id} style={{ justifyContent: 'space-between', marginTop: space(3) }}>

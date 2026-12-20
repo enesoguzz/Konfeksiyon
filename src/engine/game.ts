@@ -10,6 +10,7 @@ import {
   materialById,
   productById,
 } from './data/catalog';
+import { BRAND_LAUNCH_COST, BRAND_MIN_LEVEL, SITES, siteDefById } from './data/sites';
 import { rollRandomEvent, resolveEvent, scheduledEvents } from './events';
 import {
   LOAN_MONTHLY_RATE,
@@ -26,10 +27,11 @@ import { clamp, earn, formatTL, log, materialPrice, newId, productMarketPrice, s
 import { checkOverdueOrders, dailyOffers, deliverOrder, expireOffers, generateOffer, makeClient } from './orders';
 import { createLot, missingMaterials, runProductionDay } from './production';
 import { Rng } from './rng';
+import { runSitesDay, siteBlocker, siteSetupCost } from './sites';
 import type { Action, ActionResult, GameState } from './types';
 import { dailyWorkerDrift, makeWorker, maybeQuit, refreshCandidates } from './workers';
 
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 
 export interface NewGameOptions {
   seed?: number;
@@ -38,7 +40,7 @@ export interface NewGameOptions {
 
 /**
  * Yeni oyun: merdiven altı atölye, 2 düz makine, 1 overlok, 1 kesim masası,
- * 1 ütü; 5 çalışan ve biraz kumaş. Kasada 750 bin TL (yarısı enişteden borç).
+ * 1 ütü; 5 çalışan ve biraz kumaş. Kasada 750 bin TL (yarısı enişteden borç). Yer: Merter, arka sokak.
  */
 export function newGame(opts: NewGameOptions = {}): GameState {
   const seed = opts.seed ?? Math.floor(Math.random() * 2 ** 31);
@@ -69,6 +71,9 @@ export function newGame(opts: NewGameOptions = {}): GameState {
       materialShock: {},
       productTrend: {},
     },
+    sites: [],
+    shipments: [],
+    particiGlut: 0,
     pendingEvents: [],
     eventCooldowns: {},
     unpaidWages: 0,
@@ -106,7 +111,7 @@ export function newGame(opts: NewGameOptions = {}): GameState {
   generateOffer(s, rng);
   generateOffer(s, rng);
 
-  log(s, 'info', `🧵 ${s.companyName} kapılarını açtı. Bodrum katta 5 makine, 5 çalışan ve bol umut var.`);
+  log(s, 'info', `🧵 ${s.companyName} Merter'de arka sokakta kapılarını açtı. Bodrum katta 5 makine, 5 çalışan ve bol umut var.`);
   s.rngState = rng.state;
   return s;
 }
@@ -126,6 +131,9 @@ export function advanceDay(state: GameState): GameState {
   if (report.finishedGood + report.finishedDefect > 0 && rng.chance(0.25)) {
     log(s, 'info', `🧵 Bugün ${report.finishedGood} sağlam, ${report.finishedDefect} defolu ürün çıktı.`);
   }
+
+  runSitesDay(s, rng);
+  s.particiGlut *= 0.9;
 
   spend(s, dailyOverhead(s), 'overhead');
   brandDailySales(s, rng);
@@ -296,7 +304,9 @@ export function applyAction(state: GameState, action: Action): ActionResult {
       if (qty <= 0) return fail(state, 'Satacak stok yok.');
       // Partici (stok alıcısı) çok mal görünce fiyatı kırar
       const base = productMarketPrice(s, action.productId) * (action.quality === 'good' ? 0.72 : 0.3);
-      const bulkDiscount = clamp(1 - qty / 8000, 0.55, 1);
+      // Son günlerde döktüğün mal da hesaba girer: piyasa doydukça fiyat düşer
+      const bulkDiscount = clamp(1 - (s.particiGlut + qty) / 8000, 0.55, 1);
+      s.particiGlut += qty;
       const amount = Math.round(qty * base * bulkDiscount);
       pool[action.productId] = have - qty;
       earn(s, amount, 'stockSales');
@@ -339,13 +349,13 @@ export function applyAction(state: GameState, action: Action): ActionResult {
 
     case 'launchBrand': {
       if (s.brand) return fail(state, 'Zaten bir markan var.');
-      if (s.facilityLevel < 4) return fail(state, 'Marka için en az Fabrika seviyesi gerekli.');
-      const cost = Math.round(1_500_000 * s.market.priceLevel);
-      if (s.cash < cost) return fail(state, `Marka tescili, logo, mağaza ve e-ticaret için ${formatTL(cost)} lazım.`);
+      if (s.facilityLevel < BRAND_MIN_LEVEL) return fail(state, `Marka için en az ${facilityByLevel(BRAND_MIN_LEVEL).name} seviyesi gerekli.`);
+      const cost = Math.round(BRAND_LAUNCH_COST * s.market.priceLevel);
+      if (s.cash < cost) return fail(state, `Marka tescili, logo, etiket ve internet mağazası için ${formatTL(cost)} lazım.`);
       const name = action.name.trim();
       if (name.length < 2) return fail(state, 'Marka adı çok kısa.');
       spend(s, cost, 'marketing');
-      s.brand = { name, awareness: 0.03, retailMarkup: 1.9, launchedDay: s.day };
+      s.brand = { name, awareness: 0.03, retailMarkup: 1.6, launchedDay: s.day, unitsSold: 0, revenue: 0, recentRevenue: 0 };
       log(s, 'good', `✨ "${name}" markası doğdu! Ajans logoya 14 revizyon yaptı, sonunda ilk taslak seçildi.`);
       return done();
     }
@@ -356,7 +366,49 @@ export function applyAction(state: GameState, action: Action): ActionResult {
       spend(s, action.budget, 'marketing');
       const gain = campaignEffect(s, action.budget) * (1 - s.brand.awareness);
       s.brand.awareness = clamp(s.brand.awareness + gain, 0, 1);
-      log(s, 'money', `📣 Reklam kampanyası (${formatTL(action.budget)}): bilinirlik +%${(gain * 100).toFixed(1)}. Bir fenomen ürünü "hediye" aldı.`);
+      log(s, 'money', `📣 Reklam kampanyası (${formatTL(action.budget)}): marka itibarı +%${(gain * 100).toFixed(1)}. Bir fenomen ürünü "hediye" aldı.`);
+      return done();
+    }
+
+    case 'openSite': {
+      const def = SITES.find((d) => d.id === action.siteId);
+      if (!def) return fail(state, 'Böyle bir yer yok.');
+      const blocker = siteBlocker(s, def);
+      if (blocker) return fail(state, blocker);
+      const cost = siteSetupCost(s, def);
+      if (s.cash < cost) return fail(state, `${def.name} için ${formatTL(cost)} lazım.`);
+      spend(s, cost, 'facility');
+      s.sites.push({ defId: def.id, openedDay: s.day, rate: def.kind === 'factory' ? 0.5 : 1 });
+      log(
+        s,
+        'good',
+        def.kind === 'factory'
+          ? `${def.name} açıldı. Hangi ürünü dikeceğini haritadan seç; mal ${def.shipDays > 0 ? `${def.shipDays} günde` : 'aynı gün'} depoya gelir.`
+          : `${def.name} açıldı. Vitrine ilk ${s.brand?.name ?? ''} tabelası asıldı, esnaf hayırlı olsuna geldi.`,
+      );
+      return done(`${def.short} açıldı.`);
+    }
+
+    case 'closeSite': {
+      const site = s.sites.find((x) => x.defId === action.siteId);
+      if (!site) return fail(state, 'Burası açık değil.');
+      const def = siteDefById(site.defId);
+      // Çıkış masrafı: bir aylık gider (kira ihbarı, tazminatlar)
+      const exit = Math.round(def.monthlyCost * (def.fx ? s.market.usdTry / 43 : s.market.priceLevel));
+      spend(s, exit, 'sites');
+      s.sites = s.sites.filter((x) => x.defId !== def.id);
+      log(s, 'info', `${def.name} kapatıldı. Çıkış masrafı: ${formatTL(exit)}. Yoldaki mallar yine de depoya gelecek.`);
+      return done(`${def.short} kapatıldı.`);
+    }
+
+    case 'setSiteProduction': {
+      const site = s.sites.find((x) => x.defId === action.siteId);
+      if (!site) return fail(state, 'Burası açık değil.');
+      const def = siteDefById(site.defId);
+      if (def.kind !== 'factory') return fail(state, 'Burası üretim yeri değil.');
+      if (action.productId !== undefined && !def.products.includes(action.productId)) return fail(state, 'Bu tesis o ürünü dikmiyor.');
+      site.productId = action.productId;
+      site.rate = clamp(action.rate, 0, 1);
       return done();
     }
 

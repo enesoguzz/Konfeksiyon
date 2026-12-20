@@ -25,7 +25,7 @@ export function round(v: number, step = 1): number {
 
 export type ExpenseCategory =
   | 'materials' | 'wages' | 'rent' | 'overhead' | 'interest' | 'machines'
-  | 'facility' | 'marketing' | 'fines' | 'other';
+  | 'facility' | 'marketing' | 'fines' | 'other' | 'sites' | 'siteProduction';
 export type IncomeCategory = 'orderSales' | 'stockSales' | 'brandSales' | 'assetSales';
 
 /** Para çıkışı. Gelir-gider tablosuna (ledger) kategoriyle yazılır. */

@@ -12,6 +12,7 @@ import { DepoScreen } from './screens/DepoScreen';
 import { EkipScreen } from './screens/EkipScreen';
 import { FinansScreen } from './screens/FinansScreen';
 import { HaberScreen } from './screens/HaberScreen';
+import { HaritaScreen } from './screens/HaritaScreen';
 import { SiparisScreen } from './screens/SiparisScreen';
 import { isMuted, onMutedChange, setMuted } from './sound';
 import { colors, fonts, space } from './theme';
@@ -19,6 +20,7 @@ import { colors, fonts, space } from './theme';
 const TABS: { id: string; label: string; icon: IconName; C: React.ComponentType }[] = [
   { id: 'atolye', label: 'Atölye', icon: 'machine', C: AtolyeScreen },
   { id: 'siparis', label: 'Sipariş', icon: 'clipboard', C: SiparisScreen },
+  { id: 'harita', label: 'Harita', icon: 'map', C: HaritaScreen },
   { id: 'depo', label: 'Depo', icon: 'roll', C: DepoScreen },
   { id: 'ekip', label: 'Ekip', icon: 'people', C: EkipScreen },
   { id: 'finans', label: 'Finans', icon: 'cheque', C: FinansScreen },
@@ -94,10 +96,13 @@ function Loaded() {
         </Row>
       </View>
 
-      {sceneOpen && <WorkshopScene state={s} closeUp />}
-      <Pressable onPress={() => setSceneOpen((v) => !v)} style={st.sceneToggle}>
-        <Text style={st.sceneToggleText}>{sceneOpen ? 'Atölye görünümünü gizle' : 'Atölyeyi göster'}</Text>
-      </Pressable>
+      {/* Harita sekmesinde yer haritaya kalsın diye atölye şeridi gizlenir */}
+      {tab !== 'harita' && sceneOpen && <WorkshopScene state={s} closeUp />}
+      {tab !== 'harita' && (
+        <Pressable onPress={() => setSceneOpen((v) => !v)} style={st.sceneToggle}>
+          <Text style={st.sceneToggleText}>{sceneOpen ? 'Atölye görünümünü gizle' : 'Atölyeyi göster'}</Text>
+        </Pressable>
+      )}
 
       <View style={{ flex: 1 }}>
         <Active />
@@ -196,7 +201,7 @@ const st = StyleSheet.create({
   tabbar: { flexDirection: 'row', borderTopWidth: 1, borderColor: colors.line, backgroundColor: colors.card },
   tab: { flex: 1, alignItems: 'center', paddingVertical: space(2), borderTopWidth: 3, borderTopColor: 'transparent' },
   tabActive: { borderTopColor: colors.accent },
-  tabLabel: { fontSize: 12, color: '#8A8C85', marginTop: 2, fontFamily: fonts.medium },
+  tabLabel: { fontSize: 11.5, color: '#8A8C85', marginTop: 2, fontFamily: fonts.medium },
   badge: { position: 'absolute', top: 4, right: 10, backgroundColor: colors.bad, borderRadius: 8, minWidth: 16, paddingHorizontal: 4, alignItems: 'center' },
   badgeText: { color: '#fff', fontSize: 11, fontFamily: fonts.semi },
   backdrop: { flex: 1, backgroundColor: 'rgba(20,21,18,0.6)', justifyContent: 'center', padding: space(5) },

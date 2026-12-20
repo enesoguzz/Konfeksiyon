@@ -18,6 +18,7 @@ export const MATERIALS: MaterialDef[] = [
   { id: 'poplin', name: 'Poplin Gömleklik', unit: 'metre', basePrice: 150, usdExposure: 0.6, kind: 'fabric' },
   { id: 'denim', name: 'Denim', unit: 'metre', basePrice: 230, usdExposure: 0.7, kind: 'fabric' },
   { id: 'kase', name: 'Kaşe Kumaş', unit: 'metre', basePrice: 390, usdExposure: 0.7, kind: 'fabric' },
+  { id: 'havluluk', name: 'Havlu Dokuma (bukle)', unit: 'kg', basePrice: 260, usdExposure: 0.6, kind: 'fabric', siteOnly: true },
   { id: 'iplik', name: 'Dikiş İpliği (bobin)', unit: 'adet', basePrice: 65, usdExposure: 0.5, kind: 'trim' },
   { id: 'fermuar', name: 'Fermuar', unit: 'adet', basePrice: 14, usdExposure: 0.4, kind: 'trim' },
   { id: 'dugme', name: 'Düğme (takım)', unit: 'adet', basePrice: 9, usdExposure: 0.4, kind: 'trim' },
@@ -97,6 +98,29 @@ export const PRODUCTS: ProductDef[] = [
     minutes: { cutting: 5, sewing: 34, finishing: 7 },
     season: { summer: 0.3, winter: 1.7 },
   },
+  // Ev tekstili: ana atölyede dikilmez, haritadaki Denizli fabrikasında üretilir (minLevel 9 = atölyeye kapalı)
+  {
+    id: 'havlu', name: 'Banyo Havlusu', emoji: '', minLevel: 9, basePrice: 310, category: 'home',
+    bom: [
+      { materialId: 'havluluk', qty: 0.55 },
+      { materialId: 'iplik', qty: 0.02 },
+      { materialId: 'etiket', qty: 1 },
+      { materialId: 'ambalaj', qty: 1 },
+    ],
+    minutes: { cutting: 0.6, sewing: 2.2, finishing: 1.2 },
+    season: { summer: 1.2, winter: 0.9 },
+  },
+  {
+    id: 'bornoz', name: 'Bornoz', emoji: '', minLevel: 9, basePrice: 1150, category: 'home',
+    bom: [
+      { materialId: 'havluluk', qty: 1.6 },
+      { materialId: 'iplik', qty: 0.08 },
+      { materialId: 'etiket', qty: 1 },
+      { materialId: 'ambalaj', qty: 1 },
+    ],
+    minutes: { cutting: 2.5, sewing: 11, finishing: 3 },
+    season: { summer: 0.8, winter: 1.3 },
+  },
 ];
 
 export const MACHINES: MachineDef[] = [
@@ -113,26 +137,26 @@ export const FACILITY_LEVELS: FacilityLevelDef[] = [
   {
     level: 1, name: 'Merdiven Altı Atölye', upgradeCost: 0, monthlyRent: 25_000,
     maxWorkers: 6, maxMachines: 6,
-    description: 'Bodrum kat, tek pencere, bir de çaycı Hüseyin abi. Her şey buradan başlar.',
+    description: 'Merter\'de arka sokakta bir bodrum kat, tek pencere, bir de çaycı Hüseyin abi. Her şey buradan başlar.',
     unlocks: ['Tişört', 'Sweatshirt', 'Fason işler'],
   },
   {
     level: 2, name: 'Atölye', upgradeCost: 650_000, monthlyRent: 70_000,
     maxWorkers: 15, maxMachines: 16,
     description: 'Zemin kat, ikinci pencere ve artık bir de yemekhane köşesi var.',
-    unlocks: ['Gömlek', 'Kot', 'Elektronik makineler'],
+    unlocks: ['Gömlek', 'Kot', 'Elektronik makineler', 'Kendi markan', 'Güngören Giyimkent'],
   },
   {
     level: 3, name: 'Büyük Atölye', upgradeCost: 2_600_000, monthlyRent: 170_000,
     maxWorkers: 35, maxMachines: 38,
     description: 'İki kat, yük asansörü, bir de "Kalite Kontrol" yazan kapı.',
-    unlocks: ['Eşofman', 'Buhar kazanlı ütü', 'Fuar daveti'],
+    unlocks: ['Eşofman', 'Buhar kazanlı ütü', 'Fuar daveti', 'Denizli havlu fabrikası', 'Mısır'],
   },
   {
     level: 4, name: 'Fabrika', upgradeCost: 9_500_000, monthlyRent: 420_000,
     maxWorkers: 90, maxMachines: 100,
     description: 'OSB\'de bina, otopark, bir de patron odasında deri koltuk.',
-    unlocks: ['Kaban', 'Otomatik kesim', 'Kendi markan', 'İhracat'],
+    unlocks: ['Kaban', 'Otomatik kesim', 'İhracat', 'Bangladeş'],
   },
   {
     level: 5, name: 'Entegre Tesis', upgradeCost: 32_000_000, monthlyRent: 950_000,
@@ -161,6 +185,9 @@ export const ROLE_NAMES: Record<StageId, string> = {
   sewing: 'Makinacı',
   finishing: 'Ütücü / Paketçi',
 };
+
+/** Bir ürünün tüm aşamalardaki toplam standart dakikası */
+export const STAGES_TOTAL_MINUTES = (p: ProductDef) => p.minutes.cutting + p.minutes.sewing + p.minutes.finishing;
 
 export const materialById = (id: string) => {
   const m = MATERIALS.find((x) => x.id === id);

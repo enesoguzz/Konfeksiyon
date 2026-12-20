@@ -77,7 +77,7 @@ export function AtolyeScreen() {
       </Card>
 
       <Card icon="box" title="Stoğa üret">
-        <Muted>Siparişsiz üretim: elinde mal olur, partiye ya da (markan varsa) mağazana satarsın.</Muted>
+        <Muted>Siparişsiz üretim: elinde mal olur, partiye ya da (markan varsa) kendi mağazalarında satarsın.</Muted>
         {available.map((p) => (
           <Row key={p.id} style={{ justifyContent: 'space-between', marginTop: space(2) }}>
             <Text style={styles.text}>{p.name}</Text>
