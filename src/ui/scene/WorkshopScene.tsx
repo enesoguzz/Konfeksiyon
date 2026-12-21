@@ -23,7 +23,7 @@ const SKIN = ['#E2B893', '#CF9F78', '#EBC8A6', '#C28E66'];
 const TOP = ['#5F7F8E', '#A0584A', '#6F7D4F', '#7A6A8C', '#B08A4A', '#4E6A5C'];
 const SCARF = ['#8C3F4E', '#2F5D73', '#C9B458', '#6B7A3A', '#B9683C'];
 const CONE = ['#E3B529', '#C23B2E', '#F4F1E6', '#2F5D73', '#1C1D1A'];
-const FABRIC: Record<string, string> = {
+export const FABRIC: Record<string, string> = {
   penye: '#F1EEE4',
   ucIplik: '#A9AFB4',
   poplin: '#C9DCE6',

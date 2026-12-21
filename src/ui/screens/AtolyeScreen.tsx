@@ -17,6 +17,7 @@ import {
 } from '../../engine';
 import { Bar, Button, Card, Muted, Pill, Row, Stat, styles } from '../components';
 import { useGame, useGameState } from '../GameContext';
+import { ProductionLine } from '../scene/ProductionLine';
 import { colors, fonts, space } from '../theme';
 
 export function AtolyeScreen() {
@@ -41,6 +42,10 @@ export function AtolyeScreen() {
       </Card>
 
       <Card icon="machine" title="Üretim hattı">
+        <ProductionLine state={s} />
+        <View style={{ marginBottom: space(3), marginTop: space(1) }}>
+          <Muted>Kumaş kesilir, dikilir, ütülenir, paketlenir ve depoya iner. Bandın durduğu yer işin tıkandığı yerdir.</Muted>
+        </View>
         {STAGES.map((st) => {
           const wip = s.lots.reduce((a, l) => a + l.queue[st], 0);
           const workers = s.workers.filter((w) => w.role === st).length;
