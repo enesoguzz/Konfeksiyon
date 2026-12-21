@@ -50,7 +50,7 @@ export function HaritaScreen() {
 
   return (
     <ScrollView contentContainerStyle={{ padding: space(4) }}>
-      <View style={{ flexDirection: 'row', marginBottom: space(2), borderWidth: 1, borderColor: colors.ink, borderRadius: 4, overflow: 'hidden' }}>
+      <View style={{ flexDirection: 'row', marginBottom: space(2), borderWidth: 1.5, borderBottomWidth: 4, borderColor: colors.ink, borderRadius: 10, overflow: 'hidden' }}>
         {REGIONS.map((r, i) => {
           const active = r.id === region;
           const n = openCount(r.id);
@@ -61,9 +61,9 @@ export function HaritaScreen() {
                 setRegion(r.id);
                 setSelected('merter');
               }}
-              style={{ flex: 1, paddingVertical: space(2), alignItems: 'center', backgroundColor: active ? colors.ink : colors.card, borderLeftWidth: i === 0 ? 0 : 1, borderColor: colors.ink }}
+              style={{ flex: 1, paddingVertical: space(2), alignItems: 'center', backgroundColor: active ? colors.accent : colors.card, borderLeftWidth: i === 0 ? 0 : 1.5, borderColor: colors.ink }}
             >
-              <Text style={{ fontFamily: fonts.semi, fontSize: 14, color: active ? '#fff' : colors.ink }}>
+              <Text style={{ fontFamily: fonts.semi, fontSize: 14, color: colors.ink }}>
                 {r.label}
                 {n > 0 ? ` · ${n}` : ''}
               </Text>
@@ -72,7 +72,7 @@ export function HaritaScreen() {
         })}
       </View>
 
-      <View style={{ marginBottom: space(3), backgroundColor: colors.card }}>
+      <View style={{ marginBottom: space(3), backgroundColor: colors.card, borderRadius: 10, overflow: 'hidden', borderWidth: 1.5, borderBottomWidth: 4, borderColor: colors.ink }}>
         <MapView state={s} region={region} selected={selected} onSelect={setSelected} />
       </View>
 

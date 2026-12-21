@@ -57,7 +57,7 @@ function MuteButton() {
   useEffect(() => onMutedChange(setM), []);
   return (
     <Pressable onPress={() => setMuted(!m)} hitSlop={8} style={st.mute} accessibilityLabel={m ? 'Sesi aç' : 'Sesi kapat'}>
-      <Icon name={m ? 'mute' : 'sound'} size={18} color={colors.inkSoft} />
+      <Icon name={m ? 'mute' : 'sound'} size={18} color={colors.ink} />
     </Pressable>
   );
 }
@@ -77,7 +77,7 @@ function Loaded() {
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top', 'bottom']}>
-      <View style={st.header}>
+      <View style={st.topbar}>
         <Row style={{ justifyContent: 'space-between' }}>
           <Pressable style={{ flex: 1 }} onPress={() => setMenuOpen(true)} accessibilityLabel="Menü">
             <Text style={st.company} numberOfLines={1}>
@@ -90,7 +90,9 @@ function Loaded() {
             <Button small kind="ghost" label="1 hafta" onPress={() => nextDay(7)} />
           </Row>
         </Row>
-        <Row style={{ marginTop: space(3), alignItems: 'flex-start' }}>
+      </View>
+      <View style={st.header}>
+        <Row style={{ alignItems: 'flex-start' }}>
           <Stat label="Kasa" value={formatTLShort(s.cash)} tone={s.cash < 0 ? 'bad' : undefined} />
           <Stat label="Alacak" value={formatTLShort(openRecv)} />
           <Stat label="İtibar" value={`%${Math.round(s.reputation * 100)}`} />
@@ -106,12 +108,12 @@ function Loaded() {
 
       {goal && (
         <Pressable onPress={() => setTab('haber')} style={st.goalStrip}>
-          <Icon name="star" size={15} color={colors.primary} />
+          <Icon name="star" size={15} color={colors.ink} strokeWidth={2.2} />
           <Text style={st.goalText} numberOfLines={1}>
             Hedef {s.goalsDone.length + 1}/{GOALS.length}: {goal.text}
           </Text>
           <View style={{ width: 54 }}>
-            <Bar value={goal.progress(s)[0] / goal.progress(s)[1]} color={colors.accent} height={6} />
+            <Bar value={goal.progress(s)[0] / goal.progress(s)[1]} color={colors.ink} height={7} />
           </View>
         </Pressable>
       )}
@@ -134,9 +136,11 @@ function Loaded() {
         {TABS.map((t) => {
           const active = tab === t.id;
           return (
-            <Pressable key={t.id} onPress={() => setTab(t.id)} style={[st.tab, active && st.tabActive]}>
-              <Icon name={t.icon} size={22} color={active ? colors.primary : '#8A8C85'} strokeWidth={active ? 2 : 1.6} />
-              <Text style={[st.tabLabel, active && { color: colors.primary }]}>{t.label}</Text>
+            <Pressable key={t.id} onPress={() => setTab(t.id)} style={st.tab}>
+              <View style={[st.tabIcon, active && st.tabIconActive]}>
+                <Icon name={t.icon} size={22} color={active ? colors.ink : '#6B7080'} strokeWidth={active ? 2 : 1.6} />
+              </View>
+              <Text style={[st.tabLabel, active && { color: colors.ink, fontFamily: fonts.semi }]}>{t.label}</Text>
               {t.id === 'siparis' && offers + readyOrders > 0 && (
                 <View style={[st.badge, readyOrders > 0 && { backgroundColor: colors.good }]}>
                   <Text style={st.badgeText}>{readyOrders > 0 ? `${readyOrders} hazır` : offers}</Text>
@@ -318,28 +322,30 @@ function Toast() {
 }
 
 const st = StyleSheet.create({
-  header: { paddingHorizontal: space(4), paddingTop: space(2), paddingBottom: space(2), backgroundColor: colors.card },
-  company: { fontSize: 23, fontFamily: fonts.title, color: colors.ink },
-  date: { fontSize: 12, color: colors.inkSoft, fontFamily: fonts.body },
-  tabbar: { flexDirection: 'row', borderTopWidth: 1, borderColor: colors.line, backgroundColor: colors.card },
-  tab: { flex: 1, alignItems: 'center', paddingVertical: space(2), borderTopWidth: 3, borderTopColor: 'transparent' },
-  tabActive: { borderTopColor: colors.accent },
-  tabLabel: { fontSize: 11.5, color: '#8A8C85', marginTop: 2, fontFamily: fonts.medium },
-  badge: { position: 'absolute', top: 4, right: 4, backgroundColor: colors.bad, borderRadius: 8, minWidth: 16, paddingHorizontal: 4, alignItems: 'center' },
+  topbar: { paddingHorizontal: space(4), paddingTop: space(2), paddingBottom: space(2.5), backgroundColor: colors.primary, borderBottomWidth: 1.5, borderColor: colors.ink },
+  header: { paddingHorizontal: space(4), paddingTop: space(2), paddingBottom: space(1), backgroundColor: colors.card, borderBottomWidth: 1.5, borderColor: colors.ink },
+  company: { fontSize: 24, fontFamily: fonts.title, color: '#FFFFFF' },
+  date: { fontSize: 12.5, color: '#CFF3EF', fontFamily: fonts.medium },
+  tabbar: { flexDirection: 'row', borderTopWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.card },
+  tab: { flex: 1, alignItems: 'center', paddingTop: space(1.5), paddingBottom: space(1.5) },
+  tabIcon: { paddingHorizontal: 9, paddingVertical: 2, borderRadius: 12, borderWidth: 1.5, borderColor: 'transparent' },
+  tabIconActive: { backgroundColor: colors.accent, borderColor: colors.ink },
+  tabLabel: { fontSize: 11.5, color: '#6B7080', marginTop: 1, fontFamily: fonts.medium },
+  badge: { position: 'absolute', top: 2, right: 2, backgroundColor: colors.bad, borderRadius: 9, minWidth: 18, paddingHorizontal: 4, alignItems: 'center', borderWidth: 1.5, borderColor: colors.ink },
   badgeText: { color: '#fff', fontSize: 11, fontFamily: fonts.semi },
-  backdrop: { flex: 1, backgroundColor: 'rgba(20,21,18,0.6)', justifyContent: 'center', padding: space(5) },
-  sheet: { backgroundColor: colors.card, borderRadius: 6, padding: space(5), paddingTop: space(6), overflow: 'hidden' },
-  tape: { position: 'absolute', top: 0, left: 0, right: 0, height: 8, backgroundColor: colors.accent },
-  evKicker: { color: colors.inkSoft, fontFamily: fonts.medium, fontSize: 13 },
+  backdrop: { flex: 1, backgroundColor: 'rgba(16,18,28,0.68)', justifyContent: 'center', padding: space(5) },
+  sheet: { backgroundColor: colors.card, borderRadius: 12, padding: space(5), paddingTop: space(7), overflow: 'hidden', borderWidth: 1.5, borderBottomWidth: 5, borderColor: colors.ink },
+  tape: { position: 'absolute', top: 0, left: 0, right: 0, height: 12, backgroundColor: colors.accent, borderBottomWidth: 1.5, borderColor: colors.ink },
+  evKicker: { color: colors.primary, fontFamily: fonts.semi, fontSize: 13 },
   evTitle: { fontSize: 30, lineHeight: 32, fontFamily: fonts.title, color: colors.ink, marginTop: space(1) },
   evText: { fontSize: 16, color: colors.ink, lineHeight: 24, marginTop: space(2), fontFamily: fonts.body },
   mute: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-  sceneToggle: { alignItems: 'center', paddingVertical: 4, backgroundColor: colors.card, borderBottomWidth: 1, borderColor: colors.line },
-  sceneToggleText: { fontSize: 12, color: colors.inkSoft, fontFamily: fonts.medium },
-  goalStrip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space(4), paddingVertical: 5, backgroundColor: colors.accentSoft, borderBottomWidth: 1, borderColor: colors.line },
-  goalText: { flex: 1, fontSize: 13, color: colors.ink, fontFamily: fonts.medium },
-  tutorial: { backgroundColor: colors.primarySoft, borderBottomWidth: 1, borderColor: colors.primary, paddingHorizontal: space(4), paddingVertical: space(3) },
+  sceneToggle: { alignItems: 'center', paddingVertical: 4, backgroundColor: colors.ink },
+  sceneToggleText: { fontSize: 12, color: '#FFFFFF', fontFamily: fonts.medium },
+  goalStrip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space(4), paddingVertical: 6, backgroundColor: colors.accent, borderBottomWidth: 1.5, borderColor: colors.ink },
+  goalText: { flex: 1, fontSize: 13.5, color: colors.ink, fontFamily: fonts.semi },
+  tutorial: { backgroundColor: colors.primarySoft, borderBottomWidth: 1.5, borderColor: colors.ink, paddingHorizontal: space(4), paddingVertical: space(3) },
   tutorialKicker: { fontSize: 12, fontFamily: fonts.semi, color: colors.primary },
   tutorialText: { fontSize: 15, lineHeight: 21, fontFamily: fonts.body, color: colors.ink, marginTop: 2 },
-  toast: { position: 'absolute', left: space(4), right: space(4), bottom: 84, padding: space(3), borderRadius: 4, backgroundColor: colors.ink, borderLeftWidth: 5 },
+  toast: { position: 'absolute', left: space(4), right: space(4), bottom: 84, padding: space(3), borderRadius: 10, backgroundColor: colors.ink, borderLeftWidth: 6 },
 });

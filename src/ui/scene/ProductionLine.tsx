@@ -54,7 +54,7 @@ const STATIONS: { name: string; stage: StageId }[] = [
 ];
 
 type Lamp = 'run' | 'idle' | 'stop';
-const LAMP: Record<Lamp, string> = { run: '#3E9A63', idle: '#C9C6BB', stop: colors.bad };
+const LAMP: Record<Lamp, string> = { run: '#2ED47A', idle: '#E9EDF2', stop: colors.bad };
 
 function fmt(n: number): string {
   return Math.round(n)
@@ -73,9 +73,9 @@ function useFrame(active: boolean) {
 }
 
 function fabricOf(productId: string | undefined): string {
-  if (!productId) return '#F1EEE4';
+  if (!productId) return '#FFF6E0';
   const fabricId = productById(productId).bom.find((b) => FABRIC[b.materialId])?.materialId;
-  return (fabricId && FABRIC[fabricId]) || '#F1EEE4';
+  return (fabricId && FABRIC[fabricId]) || '#FFF6E0';
 }
 
 export function ProductionLine({ state: s, running = true }: { state: GameState; running?: boolean }) {
@@ -159,9 +159,11 @@ export function ProductionLine({ state: s, running = true }: { state: GameState;
     <View accessible accessibilityRole="image" accessibilityLabel={summary} style={{ width: '100%', aspectRatio: W / H }}>
       <Svg width="100%" height="100%" viewBox={`0 0 ${W} ${H}`}>
         {/* Duvar ve zemin */}
-        <Rect x={0} y={0} width={W} height={FLOOR} fill="#F1EFE8" />
-        <Rect x={0} y={FLOOR - 30} width={W} height={30} fill="#DDE4DC" />
-        <Rect x={0} y={FLOOR} width={W} height={4} fill="#B9B6AB" />
+        <Rect x={0} y={0} width={W} height={FLOOR} fill="#FFF1CC" />
+        <Rect x={0} y={FLOOR - 34} width={W} height={34} fill="#2BB3A8" />
+        <Rect x={0} y={FLOOR - 34} width={W} height={3} fill="#1E948B" />
+        <Line x1={0} y1={FLOOR - 34} x2={W} y2={FLOOR - 34} {...ink} />
+        <Rect x={0} y={FLOOR} width={W} height={5} fill="#DDD5C6" />
         <Line x1={0} y1={FLOOR} x2={W} y2={FLOOR} {...ink} />
 
         {/* Kumaş topu: sehpada, ucu banda veriliyor */}
@@ -175,7 +177,7 @@ export function ProductionLine({ state: s, running = true }: { state: GameState;
               <Circle cx={15} cy={70} r={6.5} fill="none" stroke={INK} strokeWidth={0.5} opacity={0.5} />
             </G>
           ) : null}
-          <Circle cx={15} cy={70} r={2.6} fill="#D6B88C" {...ink} strokeWidth={0.8} />
+          <Circle cx={15} cy={70} r={2.6} fill="#E0A458" {...ink} strokeWidth={0.8} />
           {rollColor && work.cutting && (
             <Line
               x1={15}
@@ -192,8 +194,8 @@ export function ProductionLine({ state: s, running = true }: { state: GameState;
         {/* İstasyon direkleri (bandın arkasında) */}
         {STATION_X.map((cx) => (
           <G key={cx}>
-            <Rect x={cx - 16.5} y={33} width={3} height={FLOOR - 33} fill="#8C8D87" {...ink} strokeWidth={0.8} />
-            <Rect x={cx + 13.5} y={33} width={3} height={FLOOR - 33} fill="#8C8D87" {...ink} strokeWidth={0.8} />
+            <Rect x={cx - 16.5} y={33} width={3} height={FLOOR - 33} fill="#6B7A8F" {...ink} strokeWidth={0.8} />
+            <Rect x={cx + 13.5} y={33} width={3} height={FLOOR - 33} fill="#6B7A8F" {...ink} strokeWidth={0.8} />
           </G>
         ))}
 
@@ -201,15 +203,15 @@ export function ProductionLine({ state: s, running = true }: { state: GameState;
         {[BELT_X0 + 18, 100, 160, 220, BELT_X1 - 18].map((x) => (
           <Path key={x} d={`M${x} ${BELT + 6} V${FLOOR} M${x - 3} ${FLOOR} h6`} fill="none" {...ink} strokeWidth={1.2} />
         ))}
-        <Rect x={BELT_X0 - 4} y={BELT} width={BELT_X1 - BELT_X0 + 8} height={7} rx={3.5} fill="#3F4347" {...ink} />
+        <Rect x={BELT_X0 - 4} y={BELT} width={BELT_X1 - BELT_X0 + 8} height={7} rx={3.5} fill="#2B3350" {...ink} />
         {SEGMENTS.map((sg, i) => {
           const off = seg[i].move ? shift : 0;
           const marks: number[] = [];
           for (let x = BELT_X0 + (off % 10); x < BELT_X1; x += 10) if (x >= sg.from && x < sg.to) marks.push(x);
-          return marks.map((x) => <Line key={`${i}-${x.toFixed(1)}`} x1={x} y1={BELT + 1.6} x2={x - 2} y2={BELT + 5.4} stroke="#8C8D87" strokeWidth={0.7} />);
+          return marks.map((x) => <Line key={`${i}-${x.toFixed(1)}`} x1={x} y1={BELT + 1.6} x2={x - 2} y2={BELT + 5.4} stroke="#FFC21A" strokeWidth={0.9} />);
         })}
-        <Circle cx={BELT_X0 - 0.5} cy={BELT + 3.5} r={1.6} fill="#D8D8D2" />
-        <Circle cx={BELT_X1 + 0.5} cy={BELT + 3.5} r={1.6} fill="#D8D8D2" />
+        <Circle cx={BELT_X0 - 0.5} cy={BELT + 3.5} r={1.6} fill="#E9EDF2" />
+        <Circle cx={BELT_X1 + 0.5} cy={BELT + 3.5} r={1.6} fill="#E9EDF2" />
 
         {/* Banttaki parçalar */}
         {SEGMENTS.map((sg, i) => {
@@ -236,7 +238,7 @@ export function ProductionLine({ state: s, running = true }: { state: GameState;
           const stt = status(i);
           return (
             <G key={cx}>
-              <Rect x={cx - 19} y={22} width={38} height={11} rx={1.5} fill="#F7F5EE" {...ink} />
+              <Rect x={cx - 19} y={22} width={38} height={11} rx={2.5} fill="#FFC21A" {...ink} />
               <Circle cx={cx - 12} cy={27.5} r={3.6} fill={INK} />
               <SvgText x={cx - 12} y={29.9} fontSize={6.4} fill="#F7F5EE" textAnchor="middle" fontFamily={fonts.semi}>
                 {i + 1}
@@ -286,8 +288,8 @@ function Label({ x, name, text, tone }: { x: number; name: string; text: string;
 function Carton({ x, y }: { x: number; y: number }) {
   return (
     <G>
-      <Rect x={x} y={y} width={12} height={10} fill="#C8A26B" {...ink} strokeWidth={0.9} />
-      <Line x1={x + 6} y1={y} x2={x + 6} y2={y + 3.4} stroke="#8A6B3E" strokeWidth={1.5} />
+      <Rect x={x} y={y} width={12} height={10} fill="#DDA35C" {...ink} strokeWidth={0.9} />
+      <Line x1={x + 6} y1={y} x2={x + 6} y2={y + 3.4} stroke="#F6DFA8" strokeWidth={1.5} />
     </G>
   );
 }
@@ -353,10 +355,10 @@ function Cutter({ cx, press }: { cx: number; press: number }) {
   const tip = 64 + press * (BELT - 64);
   return (
     <G>
-      <Rect x={cx - 1.4} y={33} width={2.8} height={tip - 33 - 9} fill="#8C8D87" {...ink} strokeWidth={0.7} />
-      <Rect x={cx - 5.5} y={tip - 25} width={11} height={11} rx={1.5} fill={colors.primary} {...ink} />
+      <Rect x={cx - 1.4} y={33} width={2.8} height={tip - 33 - 9} fill="#6B7A8F" {...ink} strokeWidth={0.7} />
+      <Rect x={cx - 5.5} y={tip - 25} width={11} height={11} rx={1.5} fill="#E5482D" {...ink} />
       <Rect x={cx + 5.5} y={tip - 22} width={4} height={2.4} rx={1} fill={INK} />
-      <Path d={`M${cx - 1.3} ${tip - 14} h2.6 V${tip - 2.5} L${cx} ${tip} L${cx - 1.3} ${tip - 2.5} z`} fill="#D8D8D2" {...ink} strokeWidth={0.6} />
+      <Path d={`M${cx - 1.3} ${tip - 14} h2.6 V${tip - 2.5} L${cx} ${tip} L${cx - 1.3} ${tip - 2.5} z`} fill="#E9EDF2" {...ink} strokeWidth={0.6} />
     </G>
   );
 }
@@ -371,11 +373,11 @@ function Sewer({ cx, on, frame, press }: { cx: number; on: boolean; frame: numbe
       <Path d={`M${cx - 4} 22 l2.2 -9 h1.2 l2.2 9 z`} fill={colors.accent} {...ink} strokeWidth={0.8} />
       <Path d={`M${cx - 1.2} 13 Q${cx - 8} 40 ${cx - 5.5} 58`} stroke={colors.accent} strokeWidth={0.6} fill="none" />
       <Line x1={cx + 4} y1={33} x2={cx + 4} y2={44} {...ink} strokeWidth={2.2} />
-      <Path d={`M${cx - 8.5} 44 H${cx + 9.5} V58 H${cx - 3} V54 H${cx - 8.5} Z`} fill="#F4F1E6" {...ink} />
+      <Path d={`M${cx - 8.5} 44 H${cx + 9.5} V58 H${cx - 3} V54 H${cx - 8.5} Z`} fill="#FDFBF4" {...ink} />
       <Line x1={cx - 5.5} y1={54} x2={cx - 5.5} y2={needle} {...ink} strokeWidth={0.8} />
       <Path d={`M${cx - 8} ${needle - 2} h5`} {...ink} strokeWidth={1.2} />
-      <Circle cx={cx + 6} cy={51} r={4.2} fill="#2B2C29" {...ink} strokeWidth={0.8} />
-      <Line x1={cx + 6} y1={51} x2={cx + 6 + 3.2 * Math.cos(a)} y2={51 + 3.2 * Math.sin(a)} stroke="#F4F1E6" strokeWidth={0.8} />
+      <Circle cx={cx + 6} cy={51} r={4.2} fill="#2B3350" {...ink} strokeWidth={0.8} />
+      <Line x1={cx + 6} y1={51} x2={cx + 6 + 3.2 * Math.cos(a)} y2={51 + 3.2 * Math.sin(a)} stroke="#FDFBF4" strokeWidth={0.8} />
     </G>
   );
 }
@@ -386,9 +388,9 @@ function Presser({ cx, press }: { cx: number; press: number }) {
   return (
     <G>
       <Path d={`M${cx + 7} ${top + 2} Q${cx + 12} 44 ${cx + 9} 33`} stroke={INK} strokeWidth={0.6} fill="none" />
-      <Rect x={cx - 1.6} y={33} width={3.2} height={top - 33} fill="#8C8D87" {...ink} strokeWidth={0.7} />
+      <Rect x={cx - 1.6} y={33} width={3.2} height={top - 33} fill="#6B7A8F" {...ink} strokeWidth={0.7} />
       <Path d={`M${cx - 6.5} ${top} H${cx + 6.5} L${cx + 10} ${top + 7} H${cx - 10} Z`} fill={colors.stage.finishing} {...ink} />
-      <Line x1={cx - 10} y1={top + 7} x2={cx + 10} y2={top + 7} stroke="#D8D8D2" strokeWidth={1.2} strokeLinecap="round" />
+      <Line x1={cx - 10} y1={top + 7} x2={cx + 10} y2={top + 7} stroke="#E9EDF2" strokeWidth={1.2} strokeLinecap="round" />
       {press > 0.55 && (
         <Path
           d={`M${cx - 12} ${top + 4} q-3 -2 -1.6 -5 q1.4 -3 -1 -5 M${cx + 12.5} ${top + 4} q3 -2 1.6 -5 q-1.4 -3 1 -5`}
@@ -408,10 +410,10 @@ function Packer({ cx, on, frame, press }: { cx: number; on: boolean; frame: numb
   const a = on ? (frame % 6) * (Math.PI / 3) : 0.4;
   return (
     <G>
-      <Path d={`M${cx - 9} 33 H${cx + 9} L${cx + 5.5} 46 H${cx - 5.5} Z`} fill="#C8A26B" {...ink} />
-      <Path d={`M${cx - 6} 37 h12 M${cx - 5} 41 h10`} stroke="#8A6B3E" strokeWidth={0.6} />
-      <Rect x={cx - 1.2} y={46} width={2.4} height={plate - 46} fill="#8C8D87" {...ink} strokeWidth={0.6} />
-      <Rect x={cx - 7.5} y={plate} width={15} height={3} rx={0.8} fill="#F4F1E6" {...ink} strokeWidth={0.9} />
+      <Path d={`M${cx - 9} 33 H${cx + 9} L${cx + 5.5} 46 H${cx - 5.5} Z`} fill="#DDA35C" {...ink} />
+      <Path d={`M${cx - 6} 37 h12 M${cx - 5} 41 h10`} stroke="#F6DFA8" strokeWidth={0.6} />
+      <Rect x={cx - 1.2} y={46} width={2.4} height={plate - 46} fill="#6B7A8F" {...ink} strokeWidth={0.6} />
+      <Rect x={cx - 7.5} y={plate} width={15} height={3} rx={0.8} fill="#FDFBF4" {...ink} strokeWidth={0.9} />
       <Circle cx={cx + 10.5} cy={62} r={3.8} fill={colors.accent} {...ink} strokeWidth={0.9} />
       <Circle cx={cx + 10.5} cy={62} r={1.2} fill="#F7F5EE" stroke={INK} strokeWidth={0.5} />
       <Line x1={cx + 10.5} y1={62} x2={cx + 10.5 + 3.4 * Math.cos(a)} y2={62 + 3.4 * Math.sin(a)} stroke={INK} strokeWidth={0.5} />
