@@ -48,7 +48,7 @@ describe('harita: fabrikalar', () => {
     expect(s.stock.good.kot ?? 0).toBe(0);
     expect(s.shipments.length).toBe(5);
     s = quiet(s, 26);
-    expect(s.stock.good.kot ?? 0).toBeGreaterThan(1000);
+    expect(s.stock.good.kot ?? 0).toBeGreaterThan(400);
   });
 
   it('Denizli sadece havlu ve bornoz üretir', () => {

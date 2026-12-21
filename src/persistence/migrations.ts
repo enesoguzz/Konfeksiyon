@@ -16,6 +16,25 @@ const MIGRATIONS: Record<number, Migration> = {
     brand: raw.brand ? { unitsSold: 0, revenue: 0, recentRevenue: 0, ...(raw.brand as object) } : undefined,
     version: 2,
   }),
+  // 2 → 3: hedefler, yatırımlar, vergi, rüculu çek kırdırma, raf ve fiyat politikası
+  2: (raw) => {
+    const stats = (raw.stats ?? {}) as Record<string, unknown>;
+    const net = Number(stats.totalRevenue ?? 0) - Number(stats.totalExpenses ?? 0);
+    return {
+      ...raw,
+      goalsDone: [],
+      investments: [],
+      overtime: false,
+      // Eski kârdan geriye dönük vergi alınmaz
+      taxMark: net,
+      // Eski oyuncu rehberi görmesin
+      tutorial: { dismissed: true },
+      alertSeq: 0,
+      stats: { exportDelivered: 0, taxPaid: 0, ...stats },
+      brand: raw.brand ? { offShelf: {}, priceTier: 'mid', ...(raw.brand as object) } : undefined,
+      version: 3,
+    };
+  },
 };
 
 export function migrate(raw: unknown): GameState {

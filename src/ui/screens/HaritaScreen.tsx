@@ -3,6 +3,9 @@ import { Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 import {
   BRAND_LAUNCH_COST,
   BRAND_MIN_LEVEL,
+  PRICE_TIERS,
+  PRODUCTS,
+  freeStock,
   SITES,
   brandChannels,
   brandMarkup,
@@ -19,6 +22,7 @@ import {
   siteUnitCost,
   productMarketPrice,
   type FactorySiteDef,
+  type PriceTier,
   type RegionId,
   type SiteDef,
   type StoreSiteDef,
@@ -253,7 +257,8 @@ function BrandCard() {
   }
 
   const channels = brandChannels(s);
-  const stockedUnits = Object.values(s.stock.good).reduce((a, n) => a + n, 0);
+  const shelf = PRODUCTS.filter((p) => (s.stock.good[p.id] ?? 0) > 0);
+  const stockedUnits = shelf.reduce((a, p) => a + (b.offShelf[p.id] ? 0 : freeStock(s, p.id)), 0);
   return (
     <Card icon="tag" title={b.name} right={<Pill text="Marka" tone="accent" />}>
       <Row style={{ justifyContent: 'space-between' }}>
@@ -265,7 +270,7 @@ function BrandCard() {
       </Row>
       <Muted>Satış yaptıkça artar, raf boş kalırsa söner. İtibar yükseldikçe etikete daha çok para verilir ve yeni semtler açılır.</Muted>
       <Row style={{ marginTop: space(3), alignItems: 'flex-start' }}>
-        <Stat label="Fiyat çarpanı" value={`×${brandMarkup(b.awareness).toFixed(2).replace('.', ',')}`} />
+        <Stat label="Fiyat çarpanı" value={`×${(brandMarkup(b.awareness, s.investments) * PRICE_TIERS[b.priceTier].price).toFixed(2).replace('.', ',')}`} />
         <Stat label="Son 30 gün" value={formatTLShort(b.recentRevenue)} tone="good" />
         <Stat label="Toplam satış" value={`${b.unitsSold}`} />
       </Row>
@@ -276,7 +281,28 @@ function BrandCard() {
           <Muted>günde ~{Math.round(channelDemand(s, c))} adet talep</Muted>
         </Row>
       ))}
-      {stockedUnits === 0 && <Text style={{ color: colors.warn, fontFamily: fonts.medium, fontSize: 14, marginTop: space(2) }}>Depoda satacak mal yok. Atölyeden stoğa üret ya da bir fabrikadan mal getir.</Text>}
+      <Text style={[styles.h, { marginTop: space(3) }]}>Fiyat politikası</Text>
+      <Row style={{ marginTop: space(2) }}>
+        {(Object.keys(PRICE_TIERS) as PriceTier[]).map((k) => (
+          <Button key={k} small kind={b.priceTier === k ? 'primary' : 'ghost'} label={PRICE_TIERS[k].name} onPress={() => dispatch({ type: 'setPriceTier', tier: k })} />
+        ))}
+      </Row>
+      <Muted>{PRICE_TIERS[b.priceTier].note}</Muted>
+
+      <Text style={[styles.h, { marginTop: space(3) }]}>Raf</Text>
+      <Muted>Mağazalar yalnızca rafa koyduğun ve siparişe ayrılmamış malı satar. Mevsimi geçen mal rafta ağır döner.</Muted>
+      {shelf.map((p) => {
+        const on = !b.offShelf[p.id];
+        return (
+          <Row key={p.id} style={{ justifyContent: 'space-between', marginTop: space(2) }}>
+            <Text style={[styles.text, { flex: 1 }]}>
+              {p.name} <Text style={styles.muted}>· satılabilir {freeStock(s, p.id)} / depoda {s.stock.good[p.id] ?? 0}</Text>
+            </Text>
+            <Button small kind={on ? 'primary' : 'ghost'} label={on ? 'Rafta' : 'Depoda tut'} onPress={() => dispatch({ type: 'setShelf', productId: p.id, on: !on })} />
+          </Row>
+        );
+      })}
+      {stockedUnits === 0 && <Text style={{ color: colors.warn, fontFamily: fonts.medium, fontSize: 14, marginTop: space(2) }}>Rafta satacak mal yok. Atölyeden stoğa üret ya da bir fabrikadan mal getir.</Text>}
       <Row style={{ marginTop: space(3) }}>
         {[250_000, 1_000_000].map((v) => (
           <Button key={v} small kind="ghost" label={`Reklam ${formatTLShort(v)}`} onPress={() => dispatch({ type: 'runCampaign', budget: v })} />

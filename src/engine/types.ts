@@ -209,6 +209,8 @@ export interface Order {
   deliveredDay?: number;
   /** Teslim edilen sağlam adet */
   deliveredQty?: number;
+  /** "Sipariş hazır" uyarısı verildi mi? */
+  readyNotified?: boolean;
 }
 
 /** Üretim partisi (iş emri). Aşamalar arası yarı mamul (WIP) burada tutulur. */
@@ -242,6 +244,11 @@ export interface Receivable {
   status: 'open' | 'paid' | 'defaulted';
   /** Kaç kez ertelendi ("abi haftaya") */
   postponed: number;
+  /**
+   * Bankaya kırdırıldıysa: hangi gün, kaça. Çek rüculudur; vadesinde ödenmezse
+   * banka parayı senden geri alır ve alacak yeniden sana döner.
+   */
+  factored?: { day: number; paid: number };
 }
 
 export interface Loan {
@@ -288,6 +295,35 @@ export interface Brand {
   revenue: number;
   /** Son 30 günün net marka geliri (günlük hareketli toplam) */
   recentRevenue: number;
+  /** Rafa konmayan ürünler (ürün id -> true ise mağazalarda satılmaz) */
+  offShelf: Record<ProductId, boolean>;
+  /** Fiyat politikası: ucuz çok satar, pahalı az satar ama markayı parlatır */
+  priceTier: PriceTier;
+}
+
+export type PriceTier = 'low' | 'mid' | 'high';
+
+/** Kalıcı yatırım (geç oyunun harcama yerleri) */
+export interface InvestmentDef {
+  id: string;
+  name: string;
+  description: string;
+  /** Ne işe yaradığının kısa özeti */
+  effect: string;
+  cost: number;
+  monthlyCost: number;
+  minLevel: number;
+}
+
+/** Hedef / kilometre taşı */
+export interface GoalDef {
+  id: string;
+  title: string;
+  text: string;
+  /** [şu an, hedef] */
+  progress: (s: GameState) => [number, number];
+  /** İlerleme para ise kısa TL gösterimi kullanılır */
+  money?: boolean;
 }
 
 export type LogKind = 'info' | 'good' | 'bad' | 'event' | 'money';
@@ -322,6 +358,10 @@ export interface Stats {
   ordersDelivered: number;
   ordersLate: number;
   badDebt: number;
+  /** Teslim edilen ihracat siparişi sayısı */
+  exportDelivered: number;
+  /** Bugüne kadar ödenen kurumlar vergisi */
+  taxPaid: number;
   /** Kategori bazında kümülatif gelir (+) / gider (-) */
   ledger: Record<string, number>;
 }
@@ -365,6 +405,21 @@ export interface GameState {
   /** Arka arkaya negatif kasa ile geçen gün */
   daysInRed: number;
   gameOver?: { day: number; reason: string };
+  /** Tamamlanan hedefler */
+  goalsDone: string[];
+  /** Bütün hedefler tamamlandıysa: oyunun kazanıldığı gün (oyun devam eder) */
+  won?: { day: number; seen: boolean };
+  /** Yapılan kalıcı yatırımlar */
+  investments: string[];
+  /** Fazla mesai açık mı? (kapasite artar, maliyet ve yorgunluk da) */
+  overtime: boolean;
+  /** Son vergi döneminde hesaba katılan kümülatif net (gelir - gider) */
+  taxMark: number;
+  /** İlk adımlar rehberi */
+  tutorial: { dismissed: boolean };
+  /** Oyuncunun dikkatini isteyen gelişmelerin sayacı (arayüz hızlı ilerlemeyi durdurur) */
+  alertSeq: number;
+  lastAlert?: string;
   log: LogEntry[];
   stats: Stats;
   nextId: number;
@@ -374,6 +429,19 @@ export interface GameState {
 
 export type Action =
   | { type: 'buyMaterial'; materialId: MaterialId; qty: number }
+  /** Siparişin kalan adedi için eksik malzemeyi al ve kesime ver */
+  | { type: 'buyForOrder'; orderId: string }
+  | { type: 'raiseWage'; workerId: string }
+  | { type: 'trainWorker'; workerId: string }
+  | { type: 'giveBonus' }
+  | { type: 'setOvertime'; on: boolean }
+  | { type: 'setShelf'; productId: ProductId; on: boolean }
+  | { type: 'setPriceTier'; tier: PriceTier }
+  | { type: 'invest'; investmentId: string }
+  /** Fason ver: başka atölyeye diktir, mal birkaç gün sonra depoya gelir */
+  | { type: 'outsource'; productId: ProductId; qty: number }
+  | { type: 'dismissTutorial' }
+  | { type: 'ackWin' }
   | { type: 'hireWorker'; candidateIndex: number }
   | { type: 'fireWorker'; workerId: string }
   | { type: 'setInsured'; workerId: string; insured: boolean }
@@ -382,7 +450,7 @@ export type Action =
   | { type: 'repairMachine'; machineId: string }
   | { type: 'acceptOrder'; orderId: string }
   | { type: 'declineOrder'; orderId: string }
-  | { type: 'startLot'; productId: ProductId; quantity: number; orderId?: string }
+  | { type: 'startLot'; productId: ProductId; quantity: number; orderId?: string; autoBuy?: boolean }
   | { type: 'deliverOrder'; orderId: string }
   | { type: 'sellStock'; productId: ProductId; qty: number; quality: 'good' | 'defect' }
   | { type: 'takeLoan'; amount: number }

@@ -153,16 +153,16 @@ export const FACILITY_LEVELS: FacilityLevelDef[] = [
     unlocks: ['Eşofman', 'Buhar kazanlı ütü', 'Fuar daveti', 'Denizli havlu fabrikası', 'Mısır'],
   },
   {
-    level: 4, name: 'Fabrika', upgradeCost: 9_500_000, monthlyRent: 420_000,
+    level: 4, name: 'Fabrika', upgradeCost: 18_000_000, monthlyRent: 900_000,
     maxWorkers: 90, maxMachines: 100,
     description: 'OSB\'de bina, otopark, bir de patron odasında deri koltuk.',
     unlocks: ['Kaban', 'Otomatik kesim', 'İhracat', 'Bangladeş'],
   },
   {
-    level: 5, name: 'Entegre Tesis', upgradeCost: 32_000_000, monthlyRent: 950_000,
+    level: 5, name: 'Entegre Tesis', upgradeCost: 90_000_000, monthlyRent: 2_800_000,
     maxWorkers: 220, maxMachines: 240,
-    description: 'Kendi markan, kendi showroom\'un. Artık sen fason veriyorsun.',
-    unlocks: ['Yüksek marka bilinirliği'],
+    description: 'Kendi showroom\'un, kendi lojistiğin. Artık sen fason veriyorsun.',
+    unlocks: ['Fason verme', 'Lojistik merkezi', 'Ar-Ge merkezi', 'Meslek lisesi'],
   },
 ];
 

@@ -60,7 +60,8 @@ export function lotIsFinished(l: Lot): boolean {
 export function defectRate(s: GameState): number {
   const skill = avgSkill(s, 'sewing');
   const morale = avgMorale(s);
-  return clamp(0.1 - 0.09 * skill + (1 - morale) * 0.04, 0.01, 0.25);
+  const base = clamp(0.1 - 0.09 * skill + (1 - morale) * 0.04 + (s.overtime ? 0.015 : 0), 0.01, 0.25);
+  return s.investments.includes('kalite') ? base * 0.6 : base;
 }
 
 /** Lotların öncelik sırası: siparişe bağlı ve teslimi yakın olanlar önce */

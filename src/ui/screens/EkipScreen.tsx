@@ -1,9 +1,9 @@
 import React from 'react';
 import { ScrollView, Text, View } from 'react-native';
-import { MACHINES, ROLE_NAMES, formatTL, machineDefById, workerMonthlyCost, facilityByLevel } from '../../engine';
+import { MACHINES, ROLE_NAMES, bonusCost, formatTL, formatTLShort, machineDefById, moraleTarget, trainingCost, wageRatio, workerMonthlyCost, facilityByLevel } from '../../engine';
 import { Bar, Button, Card, Muted, Pill, Row, styles } from '../components';
 import { useGame, useGameState } from '../GameContext';
-import { colors, space } from '../theme';
+import { colors, fonts, space } from '../theme';
 
 export function EkipScreen() {
   const s = useGameState();
@@ -12,8 +12,18 @@ export function EkipScreen() {
   return (
     <ScrollView contentContainerStyle={{ padding: space(4) }}>
       <Card icon="people" title={`Ekip (${s.workers.length}/${facilityByLevel(s.facilityLevel).maxWorkers})`}>
-        {s.workers.map((w) => (
-          <View key={w.id} style={{ marginBottom: space(3) }}>
+        <Muted>
+          Moral, maaşın piyasaya göre yerine bağlıdır: enflasyon ve artan beceri beklentiyi yükseltir, zam yapmazsan usta küser ve gider. Moral hem hızı hem defoyu etkiler.
+        </Muted>
+        <Row style={{ justifyContent: 'space-between', marginVertical: space(3) }}>
+          <Muted>Herkese bir kerelik prim: moral hemen yükselir, kalıcı değildir.</Muted>
+          <Button small kind="ghost" label={`Prim ver · ${formatTLShort(bonusCost(s))}`} onPress={() => dispatch({ type: 'giveBonus' })} />
+        </Row>
+        {s.workers.map((w) => {
+          const ratio = wageRatio(s, w);
+          const target = moraleTarget(s, w);
+          return (
+          <View key={w.id} style={{ marginBottom: space(4) }}>
             <Row style={{ justifyContent: 'space-between' }}>
               <Text style={styles.h}>{w.name}</Text>
               <Row>
@@ -31,13 +41,20 @@ export function EkipScreen() {
               <Muted>
                 Maaş {formatTL(w.wage)} · Maliyet {formatTL(workerMonthlyCost(w))}/ay
               </Muted>
-              <Row>
-                <Button small kind="ghost" label={w.insured ? 'Sigortadan çık' : 'Sigortala'} onPress={() => dispatch({ type: 'setInsured', workerId: w.id, insured: !w.insured })} />
-                <Button small kind="bad" label="Çıkar" onPress={() => dispatch({ type: 'fireWorker', workerId: w.id })} />
-              </Row>
+              <Text style={{ fontSize: 13, fontFamily: fonts.medium, color: ratio < 0.93 ? colors.bad : ratio > 1.05 ? colors.good : colors.inkSoft }}>
+                {ratio < 0.93 ? `Piyasanın %${Math.round((1 - ratio) * 100)} altında` : ratio > 1.05 ? `Piyasanın %${Math.round((ratio - 1) * 100)} üstünde` : 'Piyasa maaşında'}
+                {target < w.morale - 0.1 ? ' · morali düşüyor' : target > w.morale + 0.1 ? ' · morali toparlıyor' : ''}
+              </Text>
+            </Row>
+            <Row style={{ marginTop: 6, flexWrap: 'wrap' }}>
+              <Button small kind="ghost" label="%10 zam" onPress={() => dispatch({ type: 'raiseWage', workerId: w.id })} />
+              <Button small kind="ghost" label={`Kurs · ${formatTLShort(trainingCost(s))}`} disabled={w.skill >= 0.9} onPress={() => dispatch({ type: 'trainWorker', workerId: w.id })} />
+              <Button small kind="ghost" label={w.insured ? 'Sigortadan çık' : 'Sigortala'} onPress={() => dispatch({ type: 'setInsured', workerId: w.id, insured: !w.insured })} />
+              <Button small kind="bad" label="Çıkar" onPress={() => dispatch({ type: 'fireWorker', workerId: w.id })} />
             </Row>
           </View>
-        ))}
+          );
+        })}
       </Card>
 
       <Card icon="clipboard" title="İş arayanlar">

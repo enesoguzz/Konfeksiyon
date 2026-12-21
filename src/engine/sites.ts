@@ -4,6 +4,22 @@ import { START_USD_TRY, formatTL, log, productMaterialCost, spend } from './help
 import type { Rng } from './rng';
 import type { FactorySiteDef, GameState, Site, SiteDef } from './types';
 
+/** Fason verilen işlerin sevkiyat kaynağı (haritada bir yer değildir) */
+export const OUTSOURCE_SITE = 'fasoncu';
+/** Fason vermek için gereken seviye ve dakika başı fason dikim bedeli (TL taban) */
+export const OUTSOURCE_MIN_LEVEL = 5;
+export const OUTSOURCE_RATE = 5.2;
+
+/** Fasoncuya verilen işin birim maliyeti: kumaş senden, dikim fasoncudan */
+export function outsourceUnitCost(s: GameState, productId: string): number {
+  return productMaterialCost(s, productId) + STAGES_TOTAL_MINUTES(productById(productId)) * OUTSOURCE_RATE * s.market.priceLevel;
+}
+
+/** Fasoncunun işi teslim süresi (gün) */
+export function outsourceDays(productId: string, qty: number): number {
+  return 4 + Math.ceil((qty * STAGES_TOTAL_MINUTES(productById(productId))) / 120_000);
+}
+
 /** Şubenin gider endeksi: yurt dışı kura, yurt içi enflasyona bağlı */
 export function siteCostIndex(s: GameState, def: SiteDef): number {
   return def.fx ? s.market.usdTry / START_USD_TRY : s.market.priceLevel;
@@ -60,6 +76,10 @@ export function runSitesDay(s: GameState, rng: Rng): void {
     for (const sh of arrived) s.stock.good[sh.productId] = (s.stock.good[sh.productId] ?? 0) + sh.qty;
     s.shipments = s.shipments.filter((x) => x.arriveDay > s.day);
     for (const sh of arrived) {
+      if (sh.from === OUTSOURCE_SITE) {
+        log(s, 'good', `Fasoncudan mal geldi: ${sh.qty} adet ${productById(sh.productId).name} depoya girdi.`);
+        continue;
+      }
       const def = siteDefById(sh.from);
       // Uzak yoldan gelen mal haberdir; yan sokaktan gelen her gün yazılmaz
       if (def.kind === 'factory' && def.shipDays >= 10) {
@@ -86,7 +106,8 @@ export function runSitesDay(s: GameState, rng: Rng): void {
     if (def.shipDays <= 0) {
       s.stock.good[site.productId] = (s.stock.good[site.productId] ?? 0) + good;
     } else {
-      s.shipments.push({ from: def.id, productId: site.productId, qty: good, arriveDay: s.day + def.shipDays });
+      const days = Math.max(1, Math.round(def.shipDays * (s.investments.includes('lojistik') ? 0.6 : 1)));
+      s.shipments.push({ from: def.id, productId: site.productId, qty: good, arriveDay: s.day + days });
     }
   }
 }

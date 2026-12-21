@@ -17,22 +17,22 @@ export const SITES: SiteDef[] = [
   {
     id: 'denizli', kind: 'factory', region: 'turkiye', name: 'Denizli Havlu Fabrikası', short: 'Denizli',
     description: 'OSB\'de dokumasıyla konfeksiyonuyla bir havlu fabrikası. Buldan\'dan ustalar, horozlu tabela ve bitmeyen bornoz siparişleri.',
-    setupCost: 8_500_000, monthlyCost: 620_000, fx: false, minLevel: 3, minReputation: 0.45,
-    dailyMinutes: 24_000, laborRate: 3.4, materialFactor: 0.92, freightPerUnit: 3, shipDays: 2, defectRate: 0.02,
+    setupCost: 8_500_000, monthlyCost: 620_000, fx: false, minLevel: 3, minReputation: 0.42,
+    dailyMinutes: 14_000, laborRate: 3.4, materialFactor: 0.92, freightPerUnit: 3, shipDays: 2, defectRate: 0.02,
     products: ['havlu', 'bornoz'],
   },
   {
     id: 'misir', kind: 'factory', region: 'dunya', name: 'Mısır – Port Said Serbest Bölgesi', short: 'Mısır',
     description: 'Serbest bölgede büyük bir hangar. İşçilik ucuz, pamuk yanı başında; ABD\'ye gümrüksüz mal için Türk firmalarının gözdesi.',
-    setupCost: 26_000_000, monthlyCost: 1_300_000, fx: true, minLevel: 3, minReputation: 0.55,
-    dailyMinutes: 70_000, laborRate: 2.0, materialFactor: 0.9, freightPerUnit: 10, shipDays: 12, defectRate: 0.04,
+    setupCost: 26_000_000, monthlyCost: 1_300_000, fx: true, minLevel: 3, minReputation: 0.5,
+    dailyMinutes: 36_000, laborRate: 2.4, materialFactor: 0.92, freightPerUnit: 10, shipDays: 12, defectRate: 0.04,
     products: ['tisort', 'sweat', 'gomlek', 'kot', 'esofman'],
   },
   {
     id: 'banglades', kind: 'factory', region: 'dunya', name: 'Bangladeş – Gazipur', short: 'Bangladeş',
     description: 'Dakka\'nın kuzeyinde binlerce makinelik dev tesis. Maliyet dünyada en düşük, ama mal bir ayda geliyor ve kalite kontrol şart.',
-    setupCost: 55_000_000, monthlyCost: 2_200_000, fx: true, minLevel: 4, minReputation: 0.6,
-    dailyMinutes: 180_000, laborRate: 1.3, materialFactor: 0.82, freightPerUnit: 16, shipDays: 30, defectRate: 0.06,
+    setupCost: 55_000_000, monthlyCost: 2_200_000, fx: true, minLevel: 4, minReputation: 0.55,
+    dailyMinutes: 80_000, laborRate: 1.7, materialFactor: 0.86, freightPerUnit: 16, shipDays: 30, defectRate: 0.06,
     products: ['tisort', 'sweat', 'gomlek', 'kot', 'esofman'],
   },
   {

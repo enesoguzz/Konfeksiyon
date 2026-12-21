@@ -4,7 +4,7 @@ import type { Rng } from './rng';
 import type { GameState } from './types';
 
 /** Günde bir olay çıkma olasılığı */
-export const DAILY_EVENT_CHANCE = 0.11;
+export const DAILY_EVENT_CHANCE = 0.17;
 
 function onCooldown(s: GameState, e: EventDef): boolean {
   const last = s.eventCooldowns[e.id];
