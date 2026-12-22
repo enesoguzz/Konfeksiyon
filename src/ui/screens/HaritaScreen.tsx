@@ -16,8 +16,8 @@ import {
   inTransit,
   productById,
   siteBlocker,
-  siteDailyCapacity,
   siteMonthlyCost,
+  siteOutput,
   siteSetupCost,
   siteUnitCost,
   productMarketPrice,
@@ -31,6 +31,7 @@ import { Bar, Button, Card, Muted, Pill, Row, Stat, styles } from '../components
 import { useGame, useGameState } from '../GameContext';
 import { MapView } from '../map/MapView';
 import { colors, fonts, space } from '../theme';
+import { SiteManagement, SitesOverview, TemplateCard } from './SubeYonetimi';
 
 const REGIONS: { id: RegionId; label: string }[] = [
   { id: 'istanbul', label: 'İstanbul' },
@@ -78,6 +79,14 @@ export function HaritaScreen() {
 
       {def ? def.kind === 'factory' ? <FactoryCard def={def} /> : <StoreCard def={def} /> : <HqCard />}
 
+      <SitesOverview
+        onSelect={(id) => {
+          const d = SITES.find((x) => x.id === id);
+          if (d) setRegion(d.region);
+          setSelected(id);
+        }}
+      />
+      <TemplateCard />
       <Card icon="map" title={region === 'istanbul' ? 'İstanbul\'daki yerler' : region === 'turkiye' ? 'Anadolu\'daki yerler' : 'Yurt dışı'}>
         {inRegion.map((d) => {
           const open = s.sites.some((x) => x.defId === d.id);
@@ -155,7 +164,7 @@ function FactoryCard({ def }: { def: FactorySiteDef }) {
   }
 
   const pid = site.productId;
-  const daily = pid ? Math.floor(siteDailyCapacity(def, pid) * site.rate) : 0;
+  const daily = pid ? siteOutput(s, site, def, pid) : 0;
   const unit = pid ? siteUnitCost(s, def, pid) : 0;
   return (
     <Card icon="building" title={def.name} right={<Pill text="Açık" tone="good" />}>
@@ -186,8 +195,9 @@ function FactoryCard({ def }: { def: FactorySiteDef }) {
       ) : (
         <Muted>Hat boş bekliyor. Bir ürün seç.</Muted>
       )}
+      <SiteManagement def={def} />
       <Row style={{ marginTop: space(3), justifyContent: 'space-between' }}>
-        <Muted>Aylık sabit gider: {formatTL(siteMonthlyCost(s, def))}</Muted>
+        <Muted>Aylık sabit gider (müdür dahil): {formatTL(siteMonthlyCost(s, def))}</Muted>
         <Button small kind="bad" label="Kapat" onPress={() => dispatch({ type: 'closeSite', siteId: def.id })} />
       </Row>
     </Card>
@@ -213,8 +223,9 @@ function StoreCard({ def }: { def: StoreSiteDef }) {
           <Muted>
             Bugünkü itibarla günde yaklaşık {Math.round(channelDemand(s, ch))} müşteri mal arıyor. Raf depodan beslenir; depoda mal yoksa satış da olmaz.
           </Muted>
+          <SiteManagement def={def} />
           <Row style={{ marginTop: space(3), justifyContent: 'space-between' }}>
-            <Muted>Aylık kira ve kadro: {formatTL(siteMonthlyCost(s, def))}</Muted>
+            <Muted>Aylık kira, kadro ve müdür: {formatTL(siteMonthlyCost(s, def))}</Muted>
             <Button small kind="bad" label="Kapat" onPress={() => dispatch({ type: 'closeSite', siteId: def.id })} />
           </Row>
         </>

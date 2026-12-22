@@ -28,7 +28,12 @@ export {
 export { orderValue, offerEstimate, orderCutQuantity, reservedStock, freeStock, dailyOutputFor, type OfferEstimate } from './orders';
 export { SITES, FACTORY_SITES, STORE_SITES, siteDefById, ONLINE_CHANNEL, BRAND_LAUNCH_COST, BRAND_MIN_LEVEL } from './data/sites';
 export {
-  siteBlocker, siteSetupCost, siteMonthlyCost, siteUnitCost, siteDailyCapacity, inTransit, openSites,
+  siteOutput, siteBlocker, siteSetupCost, siteMonthlyCost, siteUnitCost, siteDailyCapacity, inTransit, openSites,
   OUTSOURCE_MIN_LEVEL, outsourceUnitCost, outsourceDays,
 } from './sites';
+export {
+  TRAITS, WAGE_TIERS, QUALITY_TIERS, VISIT, DEFAULT_POLICY, policyLabel, sitePolicyOf, hqPolicy, siteMods, managerPay,
+  siteAttention, visiting, visitWait, type SiteMods, type TraitDef,
+} from './managers';
+export { SITE_ISSUES, ASK_GAP, handleChance, isSiteIssue } from './siteIssues';
 export { brandChannels, brandMarkup, channelDemand, PRICE_TIERS, type BrandChannel } from './brand';

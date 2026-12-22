@@ -37,7 +37,8 @@ describe('harita: fabrikalar', () => {
     s = must(s, { type: 'setSiteProduction', siteId: 'gungoren', productId: 'tisort', rate: 1 });
     const before = s.stock.good.tisort ?? 0;
     s = quiet(s, 1);
-    expect((s.stock.good.tisort ?? 0) - before).toBeGreaterThan(900);
+    // Müdür atanmadığı için usta başı vekâleten idare ediyor: verim düşük
+    expect((s.stock.good.tisort ?? 0) - before).toBeGreaterThan(700);
     expect(s.stats.ledger.siteProduction).toBeLessThan(0);
   });
 

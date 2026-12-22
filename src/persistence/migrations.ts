@@ -35,6 +35,16 @@ const MIGRATIONS: Record<number, Migration> = {
       version: 3,
     };
   },
+  // 3 → 4: şube müdürleri, şube düzeni ve şablon
+  3: (raw) => ({
+    ...raw,
+    sites: ((raw.sites ?? []) as Record<string, unknown>[]).map((x) => ({ huzur: 0.65, notes: [], ...x })),
+    sitePolicy: { wage: 'mid', overtime: false, quality: 'normal' },
+    sitePolicySet: ((raw.sites ?? []) as unknown[]).length > 0,
+    managerPool: [],
+    siteIssueDay: 0,
+    version: 4,
+  }),
 };
 
 export function migrate(raw: unknown): GameState {

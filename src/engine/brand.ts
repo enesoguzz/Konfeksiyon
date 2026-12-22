@@ -2,6 +2,7 @@ import { DAYS_PER_MONTH, PRODUCTS } from './data/catalog';
 import { ONLINE_CHANNEL, STORE_COST_SHARE } from './data/sites';
 import { clamp, earn, formatTL, log, productMarketPrice, seasonFactor } from './helpers';
 import { freeStock } from './orders';
+import { siteMods } from './managers';
 import type { Rng } from './rng';
 import { siteCostIndex, openSites } from './sites';
 import type { GameState, PriceTier } from './types';
@@ -20,13 +21,15 @@ export interface BrandChannel {
 /** Markanın satış kanalları: internet mağazası + haritada açılan mağazalar */
 export function brandChannels(s: GameState): BrandChannel[] {
   if (!s.brand) return [];
-  const stores = openSites(s, 'store').map(({ def }) => ({
+  const today = s.day;
+  const stores = openSites(s, 'store').map(({ site, def }) => ({
     id: def.id,
     name: def.short,
-    traffic: def.traffic,
+    // Müdür ve düzen mağazanın müşterisini de, markaya katkısını da değiştirir
+    traffic: (site.haltedUntil ?? 0) >= today ? 0 : def.traffic * siteMods(s, site).output,
     // Yurt dışı mağazada fiyat dövizle; kur arttıkça TL karşılığı büyür
     priceMul: def.priceMul * (def.fx ? siteCostIndex(s, def) / s.market.priceLevel : 1),
-    prestige: def.prestige,
+    prestige: def.prestige * siteMods(s, site).prestige,
     costShare: STORE_COST_SHARE,
   }));
   return [{ id: 'online', name: 'İnternet mağazası', ...ONLINE_CHANNEL }, ...stores];
