@@ -1,7 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { GOALS, dateLabel, formatTLShort, nextGoal, orderCutQuantity, readyForOrder, type GameState } from '../engine';
+import { GOALS, dateLabel, isSiteIssue, formatTLShort, nextGoal, orderCutQuantity, readyForOrder, type GameState } from '../engine';
 import { Bar, Button, Muted, Row, Stat } from './components';
 import { useGame, useGameState } from './GameContext';
 import { Icon, type IconName } from './icons';
@@ -170,7 +170,7 @@ function EventModal() {
         {ev && (
           <View style={st.sheet}>
             <View style={st.tape} />
-            <Text style={st.evKicker}>Atölyeden haber · {dateLabel(ev.day)}</Text>
+            <Text style={st.evKicker}>{isSiteIssue(ev.eventId) ? 'Şubeden haber' : 'Atölyeden haber'} · {dateLabel(ev.day)}</Text>
             <Text style={st.evTitle}>{ev.title}</Text>
             <Text style={st.evText}>{ev.text}</Text>
             <View style={{ gap: space(2), marginTop: space(4) }}>

@@ -140,6 +140,12 @@ export function botTurn(state: GameState, style: BotStyle = {}): GameState {
     for (const inv of INVESTMENTS) {
       if (!s.investments.includes(inv.id) && s.facilityLevel >= inv.minLevel && spare() > inv.cost * s.market.priceLevel * 2.5) act({ type: 'invest', investmentId: inv.id });
     }
+    // Müdürsüz şubeye en becerikli adayı ata
+    for (const site of s.sites) {
+      if (site.manager || s.managerPool.length === 0) continue;
+      const best = [...s.managerPool].sort((x, y) => y.skill - x.skill)[0];
+      act({ type: 'assignManager', siteId: site.defId, candidateId: best.id });
+    }
     // Şube fabrikaları: en çok kâr bırakan ürünü diksin, depo şişerse yavaşlasın
     for (const site of s.sites) {
       const d = SITES.find((x) => x.id === site.defId)!;

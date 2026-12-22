@@ -1,6 +1,7 @@
 import { STAGES_TOTAL_MINUTES, facilityByLevel, productById } from './data/catalog';
 import { siteDefById } from './data/sites';
 import { START_USD_TRY, formatTL, log, productMaterialCost, spend } from './helpers';
+import { driftSites, managerPay, managersMonthEnd, siteMods } from './managers';
 import type { Rng } from './rng';
 import type { FactorySiteDef, GameState, Site, SiteDef } from './types';
 
@@ -29,15 +30,27 @@ export function siteSetupCost(s: GameState, def: SiteDef): number {
   return Math.round(def.setupCost * siteCostIndex(s, def));
 }
 
+/** Aylık sabit gider. Şube açıksa düzeni ve müdür maaşı da içindedir. */
 export function siteMonthlyCost(s: GameState, def: SiteDef): number {
-  return Math.round(def.monthlyCost * siteCostIndex(s, def));
+  const site = s.sites.find((x) => x.defId === def.id);
+  const base = def.monthlyCost * siteCostIndex(s, def);
+  if (!site) return Math.round(base);
+  return Math.round(base * siteMods(s, site).monthly + (site.manager ? managerPay(s, def, site.manager) : 0));
 }
 
 /** Şube fabrikasında bir ürünün depoya teslim birim maliyeti */
 export function siteUnitCost(s: GameState, def: FactorySiteDef, productId: string): number {
   const idx = siteCostIndex(s, def);
   const minutes = STAGES_TOTAL_MINUTES(productById(productId));
-  return productMaterialCost(s, productId) * def.materialFactor + (minutes * def.laborRate + def.freightPerUnit) * idx;
+  const site = s.sites.find((x) => x.defId === def.id);
+  const labor = site ? siteMods(s, site).labor : 1;
+  return productMaterialCost(s, productId) * def.materialFactor + (minutes * def.laborRate * labor + def.freightPerUnit) * idx;
+}
+
+/** Şubenin bugünkü düzeni ve müdürüyle günlük çıktısı (seçili kapasite oranında) */
+export function siteOutput(s: GameState, site: Site, def: FactorySiteDef, productId: string): number {
+  if ((site.haltedUntil ?? 0) >= s.day) return 0;
+  return Math.floor(siteDailyCapacity(def, productId) * site.rate * siteMods(s, site).output);
 }
 
 /** Tam kapasitede günlük adet */
@@ -88,10 +101,12 @@ export function runSitesDay(s: GameState, rng: Rng): void {
     }
   }
 
+  driftSites(s);
   for (const { site, def } of openSites(s, 'factory')) {
     if (!site.productId || site.rate <= 0) continue;
     const unitCost = siteUnitCost(s, def, site.productId);
-    const target = Math.floor(siteDailyCapacity(def, site.productId) * site.rate);
+    const target = siteOutput(s, site, def, site.productId);
+    if (target <= 0) continue;
     const affordable = Math.floor(Math.max(0, s.cash) / unitCost);
     const units = Math.min(target, affordable);
     if (units <= 0) {
@@ -99,7 +114,7 @@ export function runSitesDay(s: GameState, rng: Rng): void {
       continue;
     }
     spend(s, Math.round(units * unitCost), 'siteProduction');
-    const defects = Math.round(units * def.defectRate * rng.range(0.6, 1.4));
+    const defects = Math.min(units, Math.round(units * def.defectRate * siteMods(s, site).defect * rng.range(0.6, 1.4)));
     const good = units - defects;
     s.stock.defect[site.productId] = (s.stock.defect[site.productId] ?? 0) + defects;
     s.stats.unitsProduced += good;
@@ -118,6 +133,7 @@ export function sitesMonthEnd(s: GameState): void {
   for (const site of s.sites) total += siteMonthlyCost(s, siteDefById(site.defId));
   if (total > 0) {
     spend(s, total, 'sites');
-    log(s, 'money', `Şubelerin aylık gideri (kira, kadro): ${formatTL(total)}`);
+    log(s, 'money', `Şubelerin aylık gideri (kira, kadro, müdürler): ${formatTL(total)}`);
   }
+  managersMonthEnd(s);
 }

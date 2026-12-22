@@ -100,6 +100,36 @@ export interface StoreSiteDef extends SiteDefBase {
 
 export type SiteDef = FactorySiteDef | StoreSiteDef;
 
+/** Müdürün huyu: şubeyi nasıl yönettiğini ve sorunları nasıl çözdüğünü belirler */
+export type ManagerTrait = 'hesapci' | 'titiz' | 'siki' | 'babacan';
+
+export interface Manager {
+  id: string;
+  name: string;
+  trait: ManagerTrait;
+  /** 0..1: yüksekse sorunların çoğunu sana getirmeden çözer */
+  skill: number;
+  /** Maaşı: asgari ücretin katı (şubenin büyüklüğüyle de çarpılır) */
+  wageMul: number;
+  hiredDay: number;
+  quip?: string;
+}
+
+export type WageTier = 'low' | 'mid' | 'high';
+export type QualityTier = 'fast' | 'normal' | 'strict';
+
+/** Bir şubenin çalışma düzeni: ücret, mesai, kalite. Şablon da aynı tiptedir. */
+export interface SitePolicy {
+  wage: WageTier;
+  overtime: boolean;
+  quality: QualityTier;
+}
+
+export interface SiteNote {
+  day: number;
+  text: string;
+}
+
 export interface Site {
   defId: SiteId;
   openedDay: number;
@@ -107,6 +137,16 @@ export interface Site {
   productId?: ProductId;
   /** Fabrika: kapasite kullanım oranı 0..1 */
   rate: number;
+  /** Şubenin müdürü (yoksa usta başı vekâleten idare eder, verim düşer) */
+  manager?: Manager;
+  /** Şubeye özel düzen; yoksa şube şablonu izler */
+  policy?: SitePolicy;
+  /** 0..1 kadronun huzuru: düşükse verim düşer, sorun çıkar */
+  huzur: number;
+  /** İş bırakma, arıza vb. ile şubenin durduğu son gün */
+  haltedUntil?: number;
+  /** Müdürün kendi çözdüğü işlerin kısa defteri (en yenisi başta) */
+  notes: SiteNote[];
 }
 
 /** Yoldaki mal: şube fabrikasından ana depoya */
@@ -393,6 +433,16 @@ export interface GameState {
   sites: Site[];
   /** Şube fabrikalarından yolda olan mallar */
   shipments: Shipment[];
+  /** Şube şablonu: yeni şube bu düzenle açılır, kendi düzeni olmayan şubeler bunu izler */
+  sitePolicy: SitePolicy;
+  /** Şablon bir kez Merter'deki düzenden alındı mı? (ilk şubede kendiliğinden alınır) */
+  sitePolicySet: boolean;
+  /** İş arayan müdür adayları (iki haftada bir yenilenir) */
+  managerPool: Manager[];
+  /** Bir şube sorununun en son senin önüne geldiği gün */
+  siteIssueDay: number;
+  /** Sahaya inilen şube: geçici olarak verimi ve huzuru artar */
+  visit?: { siteId: SiteId; untilDay: number };
   /** Particiye son günlerde dökülen mal (adet); fiyatı kırar, zamanla erir */
   particiGlut: number;
   pendingEvents: PendingEvent[];
@@ -461,6 +511,15 @@ export type Action =
   | { type: 'openSite'; siteId: SiteId }
   | { type: 'closeSite'; siteId: SiteId }
   | { type: 'setSiteProduction'; siteId: SiteId; productId?: ProductId; rate: number }
+  | { type: 'assignManager'; siteId: SiteId; candidateId: string }
+  | { type: 'dismissManager'; siteId: SiteId }
+  /** Şablonu değiştir: kendi düzeni olmayan bütün şubeler aynı anda değişir */
+  | { type: 'setTemplate'; policy: SitePolicy }
+  /** Merter'deki ücret, mesai ve kalite düzenini şablon yap */
+  | { type: 'templateFromHq' }
+  /** Şubeye özel düzen; policy verilmezse şube şablona döner */
+  | { type: 'setSitePolicy'; siteId: SiteId; policy?: SitePolicy }
+  | { type: 'visitSite'; siteId: SiteId }
   | { type: 'resolveEvent'; instanceId: string; choiceId: string }
   | { type: 'factorReceivable'; receivableId: string };
 

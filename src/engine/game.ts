@@ -27,6 +27,10 @@ import {
   totalDebt,
 } from './finance';
 import { clamp, earn, formatTL, log, materialPrice, newId, productMarketPrice, spend } from './helpers';
+import {
+  DEFAULT_POLICY, MANAGER_POOL_SIZE, VISIT, hqPolicy, makeManager, managerPay, policyLabel, refreshManagerPool, siteNote, sitePolicyOf, visitWait,
+} from './managers';
+import { rollSiteIssues } from './siteIssues';
 import { checkOverdueOrders, dailyOffers, deliverOrder, expireOffers, freeStock, generateOffer, makeClient, notifyOrders, orderCutQuantity } from './orders';
 import { createLot, lotMaterialNeeds, missingMaterials, runProductionDay } from './production';
 import { Rng } from './rng';
@@ -34,7 +38,7 @@ import { OUTSOURCE_MIN_LEVEL, OUTSOURCE_SITE, outsourceDays, outsourceUnitCost, 
 import type { Action, ActionResult, GameState } from './types';
 import { dailyWorkerDrift, expectedWage, makeWorker, maybeQuit, refreshCandidates } from './workers';
 
-export const SAVE_VERSION = 3;
+export const SAVE_VERSION = 4;
 export const DEFAULT_COMPANY_NAME = 'Kardeşler Konfeksiyon';
 
 export interface NewGameOptions {
@@ -77,6 +81,10 @@ export function newGame(opts: NewGameOptions = {}): GameState {
     },
     sites: [],
     shipments: [],
+    sitePolicy: { ...DEFAULT_POLICY },
+    sitePolicySet: false,
+    managerPool: [],
+    siteIssueDay: 0,
     particiGlut: 0,
     pendingEvents: [],
     eventCooldowns: {},
@@ -143,6 +151,10 @@ export function advanceDay(state: GameState): GameState {
   }
 
   runSitesDay(s, rng);
+  if (s.sites.length > 0) {
+    rollSiteIssues(s, rng);
+    if (s.managerPool.length < MANAGER_POOL_SIZE || s.day % 14 === 0) refreshManagerPool(s, rng);
+  }
   s.particiGlut *= 0.9;
   // Piyasa unutkandır: iş teslim etmeyenin adı yavaş yavaş silinir
   if (!s.investments.includes('lise')) s.reputation = clamp(s.reputation - 0.0012 * Math.max(0, s.reputation - 0.2), 0, 1);
@@ -539,12 +551,19 @@ export function applyAction(state: GameState, action: Action): ActionResult {
       const cost = siteSetupCost(s, def);
       if (s.cash < cost) return fail(state, `${def.name} için ${formatTL(cost)} lazım.`);
       spend(s, cost, 'facility');
-      s.sites.push({ defId: def.id, openedDay: s.day, rate: def.kind === 'factory' ? 0.5 : 1 });
+      // İlk şube: Merter'de kurduğun düzen şablon olur
+      if (!s.sitePolicySet) {
+        s.sitePolicy = hqPolicy(s);
+        s.sitePolicySet = true;
+        log(s, 'info', `Merter'deki düzenin şube şablonu oldu: ${policyLabel(s.sitePolicy)}. Yeni şubeler bu düzenle açılır; haritadan değiştirebilirsin.`);
+      }
+      s.sites.push({ defId: def.id, openedDay: s.day, rate: def.kind === 'factory' ? 0.5 : 1, huzur: 0.65, notes: [] });
+      if (s.managerPool.length < MANAGER_POOL_SIZE) refreshManagerPool(s, rng);
       log(
         s,
         'good',
         def.kind === 'factory'
-          ? `${def.name} açıldı. Hangi ürünü dikeceğini haritadan seç; mal ${def.shipDays > 0 ? `${def.shipDays} günde` : 'aynı gün'} depoya gelir.`
+          ? `${def.name} açıldı. Haritadan bir müdür ata ve ne dikileceğini seç; mal ${def.shipDays > 0 ? `${def.shipDays} günde` : 'aynı gün'} depoya gelir.`
           : `${def.name} açıldı. Vitrine ilk ${s.brand?.name ?? ''} tabelası asıldı, esnaf hayırlı olsuna geldi.`,
       );
       return done(`${def.short} açıldı.`);
@@ -558,6 +577,7 @@ export function applyAction(state: GameState, action: Action): ActionResult {
       const exit = Math.round(def.monthlyCost * (def.fx ? s.market.usdTry / 43 : s.market.priceLevel));
       spend(s, exit, 'sites');
       s.sites = s.sites.filter((x) => x.defId !== def.id);
+      if (s.visit?.siteId === def.id) s.visit = undefined;
       log(s, 'info', `${def.name} kapatıldı. Çıkış masrafı: ${formatTL(exit)}. Yoldaki mallar yine de depoya gelecek.`);
       return done(`${def.short} kapatıldı.`);
     }
@@ -571,6 +591,68 @@ export function applyAction(state: GameState, action: Action): ActionResult {
       site.productId = action.productId;
       site.rate = clamp(action.rate, 0, 1);
       return done();
+    }
+
+    case 'assignManager': {
+      const site = s.sites.find((x) => x.defId === action.siteId);
+      if (!site) return fail(state, 'Burası açık değil.');
+      const m = s.managerPool.find((x) => x.id === action.candidateId);
+      if (!m) return fail(state, 'Aday başka işe girmiş.');
+      const def = siteDefById(site.defId);
+      const old = site.manager;
+      // Görevden alınan müdüre bir maaş tazminat
+      if (old) spend(s, managerPay(s, def, old), 'sites');
+      s.managerPool = s.managerPool.filter((x) => x.id !== m.id);
+      s.managerPool.push(makeManager(s, rng));
+      const { quip: _q, ...manager } = m;
+      site.manager = { ...manager, hiredDay: s.day };
+      siteNote(s, site, `${m.name} müdür oldu.${old ? ` ${old.name} tazminatını alıp ayrıldı.` : ''}`);
+      log(s, 'good', `${def.short} şubesinin yeni müdürü ${m.name} (${formatTL(managerPay(s, def, m))}/ay).`);
+      return done(`${m.name.split(' ')[0]} işe başladı.`);
+    }
+
+    case 'dismissManager': {
+      const site = s.sites.find((x) => x.defId === action.siteId);
+      if (!site?.manager) return fail(state, 'Bu şubede müdür yok.');
+      const def = siteDefById(site.defId);
+      const old = site.manager;
+      const severance = managerPay(s, def, old);
+      spend(s, severance, 'sites');
+      site.manager = undefined;
+      siteNote(s, site, `${old.name} görevden alındı.`);
+      log(s, 'info', `${def.short} müdürü ${old.name} ile yollar ayrıldı. Tazminat: ${formatTL(severance)}. Yenisi gelene kadar usta başı idare edecek.`);
+      return done(`${def.short} müdürsüz kaldı.`);
+    }
+
+    case 'setTemplate': {
+      s.sitePolicy = { ...action.policy };
+      s.sitePolicySet = true;
+      return done();
+    }
+
+    case 'templateFromHq': {
+      s.sitePolicy = hqPolicy(s);
+      s.sitePolicySet = true;
+      return done(`Şablon Merter'den alındı: ${policyLabel(s.sitePolicy)}.`);
+    }
+
+    case 'setSitePolicy': {
+      const site = s.sites.find((x) => x.defId === action.siteId);
+      if (!site) return fail(state, 'Burası açık değil.');
+      site.policy = action.policy ? { ...action.policy } : undefined;
+      return done(action.policy ? undefined : `Şube şablona döndü: ${policyLabel(sitePolicyOf(s, site))}.`);
+    }
+
+    case 'visitSite': {
+      const site = s.sites.find((x) => x.defId === action.siteId);
+      if (!site) return fail(state, 'Burası açık değil.');
+      const wait = visitWait(s);
+      if (wait > 0) return fail(state, `Daha yeni sahadaydın; Merter'deki işler ${wait} gün daha seni bekliyor.`);
+      const def = siteDefById(site.defId);
+      s.visit = { siteId: def.id, untilDay: s.day + VISIT.days };
+      siteNote(s, site, `Patron ${VISIT.days} günlüğüne sahaya indi.`);
+      log(s, 'info', `${def.short} şubesine indin. ${VISIT.days} gün boyunca işin başındasın; kadro toparlandı, hat hızlandı.`);
+      return done(`${VISIT.days} gün ${def.short} şubesindesin.`);
     }
 
     case 'resolveEvent': {
