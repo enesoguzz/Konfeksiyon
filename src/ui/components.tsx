@@ -30,6 +30,7 @@ export function Button({ label, onPress, kind = 'primary', disabled, small }: { 
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      hitSlop={small ? 6 : undefined}
       style={({ pressed }) => [
         styles.btn,
         small && styles.btnSmall,
@@ -109,9 +110,9 @@ export const styles = StyleSheet.create({
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: space(2), gap: space(2) },
   cardTitle: { fontSize: 19, fontFamily: fonts.title, color: colors.ink },
   section: { fontSize: 20, fontFamily: fonts.title, color: colors.ink },
-  btn: { paddingVertical: space(2.5), paddingHorizontal: space(4), borderRadius: 9, alignItems: 'center', borderWidth: 1.5, borderBottomWidth: 4 },
+  btn: { minHeight: 48, justifyContent: 'center', paddingVertical: space(2.5), paddingHorizontal: space(4), borderRadius: 9, alignItems: 'center', borderWidth: 1.5, borderBottomWidth: 4 },
   btnPressed: { borderBottomWidth: 1.5, marginTop: 2.5 },
-  btnSmall: { paddingVertical: space(1.25), paddingHorizontal: space(3), borderBottomWidth: 3 },
+  btnSmall: { minHeight: 38, paddingVertical: space(1.25), paddingHorizontal: space(3), borderBottomWidth: 3 },
   btnText: { fontFamily: fonts.semi, fontSize: 15 },
   barBg: { backgroundColor: '#DDE5E5', overflow: 'hidden', flex: 1 },
   stat: { flex: 1, minWidth: 80 },

@@ -1,10 +1,11 @@
 import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, BackHandler, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GOALS, dateLabel, isSiteIssue, formatTLShort, nextGoal, orderCutQuantity, readyForOrder, type GameState } from '../engine';
 import { Bar, Button, Muted, Row, Stat } from './components';
 import { useGame, useGameState } from './GameContext';
 import { Icon, type IconName } from './icons';
+import { PHONE_MAX_WIDTH } from './mobileWeb';
 import { IntroScreen } from './IntroScreen';
 import { SetupScreen } from './SetupScreen';
 import { WorkshopScene } from './scene/WorkshopScene';
@@ -58,7 +59,7 @@ function MuteButton() {
   const [m, setM] = useState(isMuted());
   useEffect(() => onMutedChange(setM), []);
   return (
-    <Pressable onPress={() => setMuted(!m)} hitSlop={8} style={st.mute} accessibilityLabel={m ? 'Sesi aç' : 'Sesi kapat'}>
+    <Pressable onPress={() => setMuted(!m)} hitSlop={6} style={st.mute} accessibilityLabel={m ? 'Sesi aç' : 'Sesi kapat'}>
       <Icon name={m ? 'mute' : 'sound'} size={18} color={colors.ink} />
     </Pressable>
   );
@@ -69,6 +70,15 @@ function Loaded() {
   const { nextDay } = useGame();
   const [tab, setTab] = useState('atolye');
   const [sceneOpen, setSceneOpen] = useState(true);
+  // Android geri tuşu: önce Atölye sekmesine döner, oradayken uygulamadan çıkar
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (tab === 'atolye') return false;
+      setTab('atolye');
+      return true;
+    });
+    return () => sub.remove();
+  }, [tab]);
   const readyOrders = s.orders.filter((o) => o.status === 'accepted' && readyForOrder(s, o.id) >= Math.ceil(o.quantity * 0.97)).length;
   const goal = nextGoal(s);
   const Active = TABS.find((t) => t.id === tab)!.C;
@@ -292,14 +302,14 @@ const st = StyleSheet.create({
   badge: { position: 'absolute', top: 2, right: 2, backgroundColor: colors.bad, borderRadius: 9, minWidth: 18, paddingHorizontal: 4, alignItems: 'center', borderWidth: 1.5, borderColor: colors.ink },
   badgeText: { color: '#fff', fontSize: 11, fontFamily: fonts.semi },
   backdrop: { flex: 1, backgroundColor: 'rgba(16,18,28,0.68)', justifyContent: 'center', padding: space(5) },
-  sheet: { backgroundColor: colors.card, borderRadius: 12, padding: space(5), paddingTop: space(7), overflow: 'hidden', borderWidth: 1.5, borderBottomWidth: 5, borderColor: colors.ink },
+  sheet: { backgroundColor: colors.card, borderRadius: 12, padding: space(5), paddingTop: space(7), overflow: 'hidden', borderWidth: 1.5, borderBottomWidth: 5, borderColor: colors.ink, width: '100%', maxWidth: PHONE_MAX_WIDTH - 40, alignSelf: 'center' },
   tape: { position: 'absolute', top: 0, left: 0, right: 0, height: 12, backgroundColor: colors.accent, borderBottomWidth: 1.5, borderColor: colors.ink },
   evKicker: { color: colors.primary, fontFamily: fonts.semi, fontSize: 13 },
   evTitle: { fontSize: 30, lineHeight: 32, fontFamily: fonts.title, color: colors.ink, marginTop: space(1) },
   evText: { fontSize: 16, color: colors.ink, lineHeight: 24, marginTop: space(2), fontFamily: fonts.body },
-  mute: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-  sceneToggle: { alignItems: 'center', paddingVertical: 4, backgroundColor: colors.ink },
-  sceneToggleText: { fontSize: 12, color: '#FFFFFF', fontFamily: fonts.medium },
+  mute: { width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
+  sceneToggle: { alignItems: 'center', paddingVertical: 8, backgroundColor: colors.ink },
+  sceneToggleText: { fontSize: 13, color: '#FFFFFF', fontFamily: fonts.medium },
   goalStrip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space(4), paddingVertical: 6, backgroundColor: colors.accent, borderBottomWidth: 1.5, borderColor: colors.ink },
   goalText: { flex: 1, fontSize: 13.5, color: colors.ink, fontFamily: fonts.semi },
   tutorial: { backgroundColor: colors.primarySoft, borderBottomWidth: 1.5, borderColor: colors.ink, paddingHorizontal: space(4), paddingVertical: space(3) },
