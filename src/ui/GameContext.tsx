@@ -18,7 +18,10 @@ interface GameApi {
   toast: { text: string; ok: boolean } | null;
   dispatch: (a: Action) => boolean;
   nextDay: (n?: number) => void;
-  restart: (companyName?: string) => void;
+  /** Kurulum ekranına dön (yeni oyun başlayana kadar eski kayıt silinmez) */
+  restart: () => void;
+  /** Firma adıyla yeni oyun başlat */
+  startNew: (companyName: string) => void;
   clearToast: () => void;
 }
 
@@ -39,7 +42,8 @@ export function GameProvider({ repo, children }: { repo: SaveRepository; childre
       .catch(() => null)
       .then((saved) => {
         if (!alive) return;
-        setState(saved ?? newGame());
+        // Kayıt yoksa kurulum ekranı firma adını sorar
+        setState(saved ?? null);
         setLoading(false);
       });
     return () => {
@@ -79,18 +83,30 @@ export function GameProvider({ repo, children }: { repo: SaveRepository; childre
     let s = cur;
     for (let i = 0; i < n; i++) {
       s = advanceDays(s, 1);
-      if (s.pendingEvents.length > 0 || s.gameOver) break;
+      // Karar bekleyen olay ya da dikkat isteyen gelişme (sipariş hazır, çek döndü, hedef) hızlı ilerlemeyi keser
+      if (s.pendingEvents.length > 0 || s.gameOver || s.alertSeq !== cur.alertSeq) break;
     }
     setState(s);
+    if (s.alertSeq !== cur.alertSeq && s.lastAlert) {
+      const entry = s.log.find((l) => l.text === s.lastAlert);
+      setToast({ text: s.lastAlert, ok: entry?.kind !== 'bad' });
+      if (entry?.kind === 'good') play('cash', 0.4);
+    }
   }, []);
 
-  const restart = useCallback((companyName?: string) => {
+  const restart = useCallback(() => {
+    setState(null);
+    setToast(null);
+  }, []);
+
+  const startNew = useCallback((companyName: string) => {
     setState(newGame({ companyName }));
+    setToast(null);
   }, []);
 
   const api = useMemo<GameApi>(
-    () => ({ state, loading, toast, dispatch, nextDay, restart, clearToast: () => setToast(null) }),
-    [state, loading, toast, dispatch, nextDay, restart],
+    () => ({ state, loading, toast, dispatch, nextDay, restart, startNew, clearToast: () => setToast(null) }),
+    [state, loading, toast, dispatch, nextDay, restart, startNew],
   );
   return <Ctx.Provider value={api}>{children}</Ctx.Provider>;
 }

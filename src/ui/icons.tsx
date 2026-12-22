@@ -19,7 +19,9 @@ export type IconName =
   | 'mute'
   | 'warning'
   | 'chart'
-  | 'star';
+  | 'star'
+  | 'map'
+  | 'store';
 
 export function Icon({ name, size = 22, color = '#1C1D1A', strokeWidth = 1.8 }: { name: IconName; size?: number; color?: string; strokeWidth?: number }) {
   const p = { stroke: color, strokeWidth, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
@@ -147,6 +149,20 @@ export function Icon({ name, size = 22, color = '#1C1D1A', strokeWidth = 1.8 }: 
               <>
                 <Path d="M4 20V4M4 20h16" {...p} />
                 <Path d="M7 16l4-5 3 3 5-7" {...p} />
+              </>
+            );
+          case 'map': // katlanmış harita
+            return (
+              <>
+                <Path d="M3 6l6-2 6 2 6-2v14l-6 2-6-2-6 2z" {...p} />
+                <Path d="M9 4v14M15 6v14" {...p} />
+              </>
+            );
+          case 'store': // tenteli dükkân
+            return (
+              <>
+                <Path d="M4 4h16l1.5 5h-19z" {...p} />
+                <Path d="M4.5 9v11h15V9M10 20v-6h4v6" {...p} />
               </>
             );
           case 'star':

@@ -1,10 +1,11 @@
 import { EVENTS, eventById, type EventDef } from './data/events';
 import { log, monthIndex, newId } from './helpers';
 import type { Rng } from './rng';
+import { isSiteIssue, resolveSiteIssue } from './siteIssues';
 import type { GameState } from './types';
 
 /** Günde bir olay çıkma olasılığı */
-export const DAILY_EVENT_CHANCE = 0.11;
+export const DAILY_EVENT_CHANCE = 0.17;
 
 function onCooldown(s: GameState, e: EventDef): boolean {
   const last = s.eventCooldowns[e.id];
@@ -70,6 +71,13 @@ export function resolveEvent(
 ): { ok: boolean; message: string } {
   const pending = s.pendingEvents.find((p) => p.instanceId === instanceId);
   if (!pending) return { ok: false, message: 'Olay bulunamadı.' };
+  if (isSiteIssue(pending.eventId)) {
+    const r = resolveSiteIssue(s, rng, pending, choiceId);
+    if (!r.ok) return r;
+    s.pendingEvents = s.pendingEvents.filter((p) => p.instanceId !== instanceId);
+    log(s, 'event', `${pending.title} → ${r.label}: ${r.message}`);
+    return r;
+  }
   const def = eventById(pending.eventId);
   const choice = def?.choices?.find((c) => c.id === choiceId);
   if (!def || !choice) return { ok: false, message: 'Geçersiz seçim.' };

@@ -38,7 +38,7 @@ html = re.sub(r'<link rel="icon"[^>]*>', '', html)
 html = re.sub(r'src="/_expo/static/js/web/[^"]+"', 'src="js/app.js"', html)
 html = html.replace(
     '</title>',
-    '</title>\n    <meta name="claude:search" content="Türk konfeksiyon sektörünü konu alan mobil tycoon simülasyon oyununun web önizlemesi. Oyuncu küçük bir atölyede sipariş alır, kumaş alır, işçi tutar, üretim hattını yönetir ve krizlerle uğraşarak fabrikaya büyür. Kepenk açılışı, çizim tarzında canlı atölye sahnesi ve sekmeli mobil arayüz.">',
+    '</title>\n    <meta name="claude:search" content="Türk konfeksiyon sektörünü konu alan mobil tycoon simülasyon oyununun web önizlemesi. Oyuncu küçük bir atölyede sipariş alır, kumaş alır, işçi tutar, üretim hattını yönetir ve krizlerle uğraşarak fabrikaya büyür; haritadan yeni fabrikalar ve mağazalar açar, kendi markasını kurar. Kepenk açılışı, çizim tarzında canlı atölye sahnesi ve sekmeli mobil arayüz.">',
     1,
 )
 open(os.path.join(out, 'index.html'), 'w', encoding='utf-8').write(html)

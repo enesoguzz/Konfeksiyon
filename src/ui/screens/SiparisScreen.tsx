@@ -2,10 +2,12 @@ import React from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import {
   formatTL,
-  missingMaterials,
+  formatTLShort,
+  missingMaterialCost,
+  offerEstimate,
+  orderCutQuantity,
   orderValue,
   productById,
-  productMaterialCost,
   readyForOrder,
   type GameState,
   type Order,
@@ -60,9 +62,17 @@ function OfferCard({ o }: { o: Order }) {
   const { dispatch } = useGame();
   const c = clientOf(s, o);
   const p = productById(o.productId);
-  const matCost = o.isFason ? 0 : productMaterialCost(s, p.id);
-  const margin = o.unitPrice - matCost;
+  const est = offerEstimate(s, o);
+  const left = o.dueDay - s.day;
+  const siteOnly = p.minLevel > s.facilityLevel;
   const stars = Math.round(c.reliability * 5);
+  const fitTone = est.fits === 'yes' ? colors.good : est.fits === 'tight' ? colors.warn : colors.bad;
+  const fitText =
+    est.fits === 'yes'
+      ? 'Yetişir'
+      : est.fits === 'tight'
+        ? `Sıkışık: önce eldeki ${est.queueDays} günlük iş bitmeli`
+        : 'Bu kapasiteyle yetişmez';
   return (
     <Card
       title={`${o.quantity} × ${p.name}`}
@@ -72,11 +82,22 @@ function OfferCard({ o }: { o: Order }) {
         {c.name} <Text style={{ color: colors.inkSoft, fontSize: 13 }}>· ödeme güveni {stars}/5</Text>
       </Text>
       <Muted>
-        Birim {formatTL(o.unitPrice)} · Toplam {formatTL(orderValue(o))} · Teslim {o.dueDay - s.day} gün
+        Birim {formatTL(o.unitPrice)} · Toplam {formatTL(orderValue(o))} · Teslim {left} gün
       </Muted>
+      <Text style={{ color: fitTone, fontSize: 14, fontFamily: fonts.semi, marginTop: 2 }}>
+        Üretim ~{est.productionDays} gün (günde {est.daily} adet) · {fitText}
+      </Text>
       <Muted>
-        {o.isFason ? 'Kumaş müşteriden, sadece işçilik.' : `Birim malzeme ~${formatTL(matCost)} → brüt marj ~${formatTL(margin)}/adet`}
+        {siteOnly
+          ? `Şube fabrikasından gelen stokla teslim edilir. Üretim ve nakliye ~${formatTLShort(est.materialCost)}.`
+          : o.isFason
+            ? `Kumaş müşteriden, sadece işçilik. Bu sürede atölyenin gideri ~${formatTLShort(est.runningCost)}.`
+            : `Malzeme ~${formatTLShort(est.materialCost)} (peşin) · bu sürede atölyenin gideri ~${formatTLShort(est.runningCost)}.`}
       </Muted>
+      <Text style={{ color: est.profit >= 0 ? colors.ink : colors.bad, fontSize: 14, fontFamily: fonts.semi }}>
+        Tahmini kalan: {formatTLShort(est.profit)}
+        {o.paymentTermDays > 0 ? ` · para teslimden ${o.paymentTermDays} gün sonra` : ' · teslimde nakit'}
+      </Text>
       <Muted>Teklif {Math.max(0, o.offerExpiresDay - s.day)} gün geçerli · Gecikme cezası günlük %{(o.latePenaltyRate * 100).toFixed(1)}</Muted>
       <Row style={{ marginTop: space(3) }}>
         <View style={{ flex: 1 }}>
@@ -99,32 +120,50 @@ function ActiveCard({ o }: { o: Order }) {
   const inLots = s.lots
     .filter((l) => l.orderId === o.id)
     .reduce((a, l) => a + l.queue.cutting + l.queue.sewing + l.queue.finishing, 0);
-  const toStart = Math.max(0, Math.ceil((o.quantity - ready - inLots) * 1.05));
+  const siteOnly = p.minLevel > s.facilityLevel;
+  const toStart = siteOnly ? 0 : orderCutQuantity(s, o);
   const daysLeft = o.dueDay - s.day;
-  const missing = toStart > 0 ? missingMaterials(s, p.id, toStart, o.isFason) : [];
+  const buyCost = toStart > 0 ? missingMaterialCost(s, p.id, toStart, o.isFason) : 0;
+  const canDeliver = ready >= Math.ceil(o.quantity * 0.9);
+  const isReady = ready >= Math.ceil(o.quantity * 0.97);
   return (
-    <Card title={`${o.quantity} × ${p.name}`} right={<Pill text={daysLeft >= 0 ? `${daysLeft} gün` : `${-daysLeft} gün gecikti`} tone={daysLeft < 0 ? 'bad' : daysLeft < 4 ? 'warn' : 'good'} />}>
-      <Text style={styles.text}>{c.name}</Text>
+    <Card
+      title={`${o.quantity} × ${p.name}`}
+      style={isReady ? { borderColor: colors.good, borderWidth: 2 } : undefined}
+      right={
+        <Row>
+          {isReady && <Pill text="Hazır" tone="good" />}
+          <Pill text={daysLeft >= 0 ? `${daysLeft} gün` : `${-daysLeft} gün gecikti`} tone={daysLeft < 0 ? 'bad' : daysLeft < 4 ? 'warn' : 'good'} />
+        </Row>
+      }
+    >
+      <Text style={styles.text}>
+        {c.name} <Text style={{ color: colors.inkSoft, fontSize: 13 }}>· {formatTLShort(orderValue(o))} · {vadeText(o)}</Text>
+      </Text>
       <Row style={{ marginTop: space(2) }}>
         <Bar value={ready / o.quantity} color={colors.good} height={10} />
         <Text style={[styles.muted, { width: 90, textAlign: 'right' }]}>
           {ready}/{o.quantity}
         </Text>
       </Row>
-      <Muted>Hatta: {inLots} adet</Muted>
-      {missing.length > 0 && (
-        <Text style={{ color: colors.bad, fontSize: 13, fontFamily: fonts.medium }}>Eksik: {missing.map((m) => `${m.name} ${Math.ceil(m.missing)}`).join(', ')} (Depo sekmesi)</Text>
+      <Muted>{siteOnly ? 'Bu ürün haritadaki fabrikada üretilir; depoya gelen mal bu siparişe ayrılır.' : `Hatta: ${inLots} adet${o.isFason ? ' · fason (kumaş müşteriden)' : ''}`}</Muted>
+      {toStart > 0 && buyCost > s.cash && (
+        <Text style={{ color: colors.bad, fontSize: 13, fontFamily: fonts.medium }}>Malzeme için {formatTL(buyCost)} lazım, kasa yetmiyor. Finans sekmesinden çek kırdır ya da kredi çek.</Text>
       )}
       <Row style={{ marginTop: space(3) }}>
         {toStart > 0 && (
-          <View style={{ flex: 1 }}>
-            <Button label={`Kesime ver (${toStart})`} onPress={() => dispatch({ type: 'startLot', productId: p.id, quantity: toStart, orderId: o.id })} />
+          <View style={{ flex: 1.4 }}>
+            <Button
+              label={buyCost > 0 ? `Malzemeyi al ve kesime ver · ${formatTLShort(buyCost)}` : `Kesime ver (${toStart})`}
+              onPress={() => dispatch({ type: 'buyForOrder', orderId: o.id })}
+            />
           </View>
         )}
         <View style={{ flex: 1 }}>
-          <Button kind="good" label="Teslim et" disabled={ready < Math.ceil(o.quantity * 0.9)} onPress={() => dispatch({ type: 'deliverOrder', orderId: o.id })} />
+          <Button kind="good" label="Teslim et" disabled={!canDeliver} onPress={() => dispatch({ type: 'deliverOrder', orderId: o.id })} />
         </View>
       </Row>
+      {canDeliver && !isReady && <Muted>Eksik teslim edebilirsin: eksik adet ödenmez ve itibar biraz düşer.</Muted>}
     </Card>
   );
 }

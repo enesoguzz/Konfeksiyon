@@ -1,15 +1,21 @@
-import { PRODUCTS, productById } from './data/catalog';
+import { DAYS_PER_MONTH, PRODUCTS, facilityByLevel, productById } from './data/catalog';
+import { dailyOverhead, monthlyPayroll } from './finance';
+import { openSites, siteDailyCapacity, siteUnitCost } from './sites';
 import { CLIENT_PREFIX, CLIENT_SUFFIX } from './data/names';
 import {
+  alert,
   clamp,
   earn,
   formatTL,
+  gainReputation,
   log,
   newId,
   productMarketPrice,
+  productMaterialCost,
   round,
+  seasonFactor,
 } from './helpers';
-import { estimatedDailyOutput, readyForOrder } from './production';
+import { defectRate, estimatedDailyOutput, readyForOrder } from './production';
 import type { Rng } from './rng';
 import type { Client, GameState, Order, Receivable } from './types';
 
@@ -55,15 +61,27 @@ function pickClient(s: GameState, rng: Rng): Client {
 /** Yeni sipariş teklifi üretir (oyuncu kabul/ret eder) */
 export function generateOffer(s: GameState, rng: Rng): Order | undefined {
   const client = pickClient(s, rng);
-  const products = PRODUCTS.filter((p) => p.minLevel <= s.facilityLevel);
-  const product = rng.pick(products);
+  // Ana atölyenin dikebildikleri + açık şube fabrikalarının ürettiği ev tekstili (havlu, bornoz)
+  const siteProducts = new Set(openSites(s, 'factory').flatMap(({ def }) => def.products));
+  const products = PRODUCTS.filter((p) => p.minLevel <= s.facilityLevel || (p.category === 'home' && siteProducts.has(p.id)));
+  // Mevsim: alıcı bir ay sonrasının malını ister. Temmuzda kaban, ocakta tişört nadiren sorulur.
+  const product = rng.weighted(
+    products.map((p) => ({
+      item: p,
+      weight: Math.pow(seasonFactor(p.id, s.day + 30), 2) * (s.market.productTrend[p.id] ?? 1) * (p.category === 'home' ? 1.4 : 1),
+    })),
+  )!;
+  const siteOnly = product.minLevel > s.facilityLevel;
 
-  // Fason: atölye seviyesinde çok yaygın, büyüdükçe azalır
-  const isFason = client.segment !== 'export' && rng.chance(clamp(0.7 - s.facilityLevel * 0.13, 0.1, 0.7));
+  // Fason: atölye seviyesinde çok yaygın, büyüdükçe azalır (şubede üretilen malda fason olmaz)
+  const isFason = !siteOnly && client.segment !== 'export' && rng.chance(clamp(0.7 - s.facilityLevel * 0.13, 0.1, 0.7));
 
-  const daily = Math.max(20, estimatedDailyOutput(s, product.id));
-  const scale = [0, 1, 3, 8, 20, 50][s.facilityLevel] ?? 50;
-  const quantity = round(clamp(rng.range(300, 1000) * scale * rng.range(0.7, 1.3), 100, 50_000), 50);
+  const daily = Math.max(20, dailyOutputFor(s, product.id));
+  const scale = [0, 1, 3, 8, 18, 36][s.facilityLevel] ?? 36;
+  const quantity = siteOnly
+    ? round(clamp(daily * rng.range(5, 18), 500, 80_000), 100)
+    : // Alıcı işi atölyenin kaldırabileceği kadar verir: seviye tavanı belirler, eldeki kapasite sınırlar
+      round(clamp(Math.min(rng.range(300, 1000) * scale * rng.range(0.7, 1.3), Math.max(350, daily * rng.range(9, 24))), 100, 50_000), 50);
 
   // Teslim süresi: üretim süresinin üzerine 3–12 gün pay (bazen sıkışık "dün lazımdı" işleri)
   const rush = rng.chance(0.2);
@@ -72,7 +90,12 @@ export function generateOffer(s: GameState, rng: Rng): Order | undefined {
   const market = productMarketPrice(s, product.id);
   const segMul = client.segment === 'export' ? 1.25 : client.segment === 'brand' ? 1.1 : 1;
   const relMul = 0.95 + client.relation * 0.1;
-  let unitPrice = market * segMul * relMul * rng.range(0.88, 1.08) * (rush ? 1.12 : 1);
+  // Piyasada adı olan atölye fiyat kırmak zorunda kalmaz
+  const repMul = 0.93 + 0.14 * s.reputation;
+  const designMul = !isFason && s.investments.includes('modelhane') ? 1.04 : 1;
+  // Büyük alıcı büyük iskonto ister: adet büyüdükçe birim fiyat düşer
+  const volumeMul = [1, 1, 1, 0.96, 0.88, 0.8][s.facilityLevel] ?? 0.8;
+  let unitPrice = market * segMul * relMul * repMul * designMul * volumeMul * rng.range(0.88, 1.08) * (rush ? 1.12 : 1);
   if (isFason) unitPrice *= 0.22; // sadece işçilik bedeli (fason dikim fiyatı)
 
   const paymentTermDays =
@@ -100,6 +123,99 @@ export function generateOffer(s: GameState, rng: Rng): Order | undefined {
   return order;
 }
 
+/** Bir ürünün günlük çıktısı: ana atölye, o ürünü atölye dikemiyorsa açık şube fabrikaları */
+export function dailyOutputFor(s: GameState, productId: string): number {
+  const p = productById(productId);
+  if (p.minLevel <= s.facilityLevel) return estimatedDailyOutput(s, productId);
+  return openSites(s, 'factory')
+    .filter(({ def }) => def.products.includes(productId))
+    .reduce((a, { def }) => a + siteDailyCapacity(def, productId), 0);
+}
+
+/** Siparişin henüz partiye bağlanmamış, hazır da olmayan adedi */
+function uncovered(s: GameState, o: Order): number {
+  const lots = s.lots.filter((l) => l.orderId === o.id);
+  const covered = lots.reduce((a, l) => a + l.done + l.queue.cutting + l.queue.sewing + l.queue.finishing, 0);
+  return Math.max(0, o.quantity - covered);
+}
+
+/** Kabul edilmiş siparişler için depoda ayrılan sağlam mal (mağazalar ve partici buna dokunmaz) */
+export function reservedStock(s: GameState, productId: string): number {
+  const need = s.orders
+    .filter((o) => o.status === 'accepted' && !o.isFason && o.productId === productId)
+    .reduce((a, o) => a + uncovered(s, o), 0);
+  return Math.min(need, s.stock.good[productId] ?? 0);
+}
+
+/** Satılabilir (siparişe ayrılmamış) sağlam stok */
+export function freeStock(s: GameState, productId: string): number {
+  return Math.max(0, (s.stock.good[productId] ?? 0) - reservedStock(s, productId));
+}
+
+/** Sipariş için şimdi kesime verilmesi gereken adet (defo payı dahil); 0 ise gerek yok */
+export function orderCutQuantity(s: GameState, o: Order): number {
+  const ready = readyForOrder(s, o.id);
+  const inLots = s.lots.filter((l) => l.orderId === o.id).reduce((a, l) => a + l.queue.cutting + l.queue.sewing + l.queue.finishing, 0);
+  const expected = ready + inLots * (1 - defectRate(s));
+  // Tolerans içindeyse (%3 eksik normal) üç beş adetlik artık parti açtırma
+  if (expected >= Math.ceil(o.quantity * FULL_DELIVERY_RATIO)) return 0;
+  return Math.ceil((o.quantity - expected) / (1 - defectRate(s) - 0.01));
+}
+
+export interface OfferEstimate {
+  /** Bu ürünün günlük çıktısı */
+  daily: number;
+  /** Sadece bu işin üretim süresi (gün) */
+  productionDays: number;
+  /** Eldeki işlerin önce bitmesi için gereken süre (gün) */
+  queueDays: number;
+  materialCost: number;
+  /** İşin süresince atölyenin maaş, kira ve genel gideri */
+  runningCost: number;
+  profit: number;
+  /** Teslime yetişir mi? */
+  fits: 'yes' | 'tight' | 'no';
+}
+
+/** Teklif kartı için: iş kaç günde biter, kaça mal olur, ne kalır */
+export function offerEstimate(s: GameState, o: Order): OfferEstimate {
+  const p = productById(o.productId);
+  const daily = Math.max(1, dailyOutputFor(s, p.id));
+  const siteOnly = p.minLevel > s.facilityLevel;
+  const productionDays = Math.ceil((o.quantity * 1.06) / daily) + (siteOnly ? 3 : 2);
+  const queueDays = Math.ceil(
+    s.orders
+      .filter((x) => x.status === 'accepted' && x.id !== o.id && (productById(x.productId).minLevel > s.facilityLevel) === siteOnly)
+      .reduce((a, x) => a + Math.max(0, x.quantity - readyForOrder(s, x.id)) / Math.max(1, dailyOutputFor(s, x.productId)), 0),
+  );
+  let materialCost = 0;
+  let runningCost = 0;
+  if (siteOnly) {
+    const site = openSites(s, 'factory').find(({ def }) => def.products.includes(p.id));
+    materialCost = site ? Math.round(siteUnitCost(s, site.def, p.id) * o.quantity * 1.03) : 0;
+  } else {
+    materialCost = o.isFason ? 0 : Math.round(productMaterialCost(s, p.id) * o.quantity * 1.06);
+    const dailyFixed = monthlyPayroll(s) / DAYS_PER_MONTH + dailyOverhead(s) + (facilityByLevel(s.facilityLevel).monthlyRent * s.market.priceLevel) / DAYS_PER_MONTH;
+    runningCost = Math.round(dailyFixed * (o.quantity * 1.06) / daily);
+  }
+  const profit = Math.round(orderValue(o) - materialCost - runningCost);
+  const left = o.dueDay - s.day;
+  const fits = productionDays + queueDays <= left ? 'yes' : productionDays <= left ? 'tight' : 'no';
+  return { daily, productionDays, queueDays, materialCost, runningCost, profit, fits };
+}
+
+/** Hazır olan siparişleri bir kez haber ver; teslime 2 gün kala yetişmeyecek olanı da */
+export function notifyOrders(s: GameState): void {
+  for (const o of s.orders) {
+    if (o.status !== 'accepted') continue;
+    const c = s.clients.find((x) => x.id === o.clientId)!;
+    if (!o.readyNotified && readyForOrder(s, o.id) >= Math.ceil(o.quantity * FULL_DELIVERY_RATIO)) {
+      o.readyNotified = true;
+      alert(s, 'good', `${c.name} siparişi hazır: ${o.quantity} ${productById(o.productId).name} paketlendi. Sipariş sekmesinden teslim et.`);
+    }
+  }
+}
+
 export function orderValue(o: Order): number {
   return o.quantity * o.unitPrice;
 }
@@ -108,7 +224,7 @@ export function orderValue(o: Order): number {
 export function dailyOffers(s: GameState, rng: Rng): void {
   const open = s.orders.filter((o) => o.status === 'offered').length;
   if (open >= 8) return;
-  const p = clamp(0.36 * s.market.sectorIndex * (0.6 + s.reputation) * (1 + 0.15 * s.facilityLevel), 0.05, 0.9);
+  const p = clamp(0.36 * s.market.sectorIndex * (0.6 + s.reputation) * (1 + 0.13 * s.facilityLevel), 0.05, 0.9);
   if (rng.chance(p)) {
     const o = generateOffer(s, rng);
     if (o) {
@@ -178,13 +294,14 @@ export function deliverOrder(s: GameState, orderId: string): { ok: boolean; mess
     client.relation = clamp(client.relation - 0.05, 0, 1);
     log(s, 'bad', `📉 ${client.name} siparişine ${order.quantity - qty} adet eksik teslim yapıldı. "Kalanı da gelir mi?" diye soruyorlar.`);
   }
+  if (client.segment === 'export') s.stats.exportDelivered += 1;
   if (daysLate > 0) {
     s.stats.ordersLate += 1;
     s.reputation = clamp(s.reputation - 0.01 * Math.min(daysLate, 10), 0, 1);
     client.relation = clamp(client.relation - 0.05, 0, 1);
     log(s, 'bad', `⏰ ${client.name} siparişi ${daysLate} gün gecikti, %${Math.round(penalty * 100)} ceza kesildi. "Abi kargoya verdik" artık işlemiyor.`);
   } else {
-    s.reputation = clamp(s.reputation + 0.015, 0, 1);
+    if (!short) gainReputation(s, 0.016);
     client.relation = clamp(client.relation + 0.06, 0, 1);
   }
 
@@ -219,7 +336,7 @@ export function checkOverdueOrders(s: GameState): void {
     const late = s.day - o.dueDay;
     if (late === 1) {
       const c = s.clients.find((x) => x.id === o.clientId)!;
-      log(s, 'bad', `📞 ${c.name} arıyor: "Kardeşim mal nerede? Mağazaya söz verdik!"`);
+      alert(s, 'bad', `📞 ${c.name} arıyor: "Kardeşim mal nerede? Mağazaya söz verdik!"`);
     }
     if (late > 20) {
       o.status = 'cancelled';

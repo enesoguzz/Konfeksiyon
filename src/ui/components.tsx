@@ -22,8 +22,10 @@ export function Card({ title, icon, right, children, style }: { title?: string; 
 
 type BtnKind = 'primary' | 'ghost' | 'good' | 'bad';
 export function Button({ label, onPress, kind = 'primary', disabled, small }: { label: string; onPress: () => void; kind?: BtnKind; disabled?: boolean; small?: boolean }) {
-  const bg = { primary: colors.primary, ghost: 'transparent', good: colors.good, bad: 'transparent' }[kind];
-  const fg = kind === 'ghost' ? colors.ink : kind === 'bad' ? colors.bad : '#fff';
+  // Basılabilir hissi: mürekkep kontur ve altta kalın kenar
+  const bg = { primary: colors.accent, ghost: colors.card, good: colors.good, bad: colors.card }[kind];
+  const fg = kind === 'good' ? '#fff' : kind === 'bad' ? colors.bad : colors.ink;
+  const edge = kind === 'bad' ? colors.bad : colors.ink;
   return (
     <Pressable
       onPress={onPress}
@@ -31,12 +33,11 @@ export function Button({ label, onPress, kind = 'primary', disabled, small }: { 
       style={({ pressed }) => [
         styles.btn,
         small && styles.btnSmall,
-        { backgroundColor: bg, opacity: disabled ? 0.4 : pressed ? 0.75 : 1 },
-        kind === 'ghost' && { borderWidth: 1, borderColor: '#BDBAB0' },
-        kind === 'bad' && { borderWidth: 1, borderColor: colors.bad },
+        { backgroundColor: bg, borderColor: edge, opacity: disabled ? 0.4 : 1 },
+        pressed && !disabled && styles.btnPressed,
       ]}
     >
-      <Text style={[styles.btnText, small && { fontSize: 13 }, { color: fg }]}>{label}</Text>
+      <Text style={[styles.btnText, small && { fontSize: 13.5 }, { color: fg }]}>{label}</Text>
     </Pressable>
   );
 }
@@ -44,8 +45,8 @@ export function Button({ label, onPress, kind = 'primary', disabled, small }: { 
 export function Bar({ value, color = colors.primary, height = 6 }: { value: number; color?: string; height?: number }) {
   const v = Math.max(0, Math.min(1, value));
   return (
-    <View style={[styles.barBg, { height }]}>
-      <View style={{ width: `${v * 100}%`, height, backgroundColor: color }} />
+    <View style={[styles.barBg, { height, borderRadius: height / 2 }]}>
+      <View style={{ width: `${v * 100}%`, height, backgroundColor: color, borderRadius: height / 2 }} />
     </View>
   );
 }
@@ -81,11 +82,11 @@ export function SectionTitle({ children, icon }: { children: React.ReactNode; ic
 
 export function Pill({ text, tone = 'ink' }: { text: string; tone?: 'ink' | 'good' | 'bad' | 'warn' | 'accent' }) {
   const map = {
-    ink: [colors.line, colors.ink],
+    ink: ['#E2E8E8', colors.ink],
     good: [colors.goodSoft, colors.good],
     bad: [colors.badSoft, colors.bad],
     warn: [colors.warnSoft, colors.warn],
-    accent: [colors.accentSoft, '#6E5308'],
+    accent: [colors.accent, colors.ink],
   } as const;
   const [bg, fg] = map[tone];
   return (
@@ -101,21 +102,23 @@ export const styles = StyleSheet.create({
     borderRadius: radius,
     padding: space(4),
     marginBottom: space(3),
-    borderWidth: 1,
-    borderColor: colors.line,
+    borderWidth: 1.5,
+    borderColor: colors.ink,
+    borderBottomWidth: 4,
   },
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: space(2), gap: space(2) },
   cardTitle: { fontSize: 19, fontFamily: fonts.title, color: colors.ink },
   section: { fontSize: 20, fontFamily: fonts.title, color: colors.ink },
-  btn: { paddingVertical: space(3), paddingHorizontal: space(4), borderRadius: 4, alignItems: 'center' },
-  btnSmall: { paddingVertical: space(1.5), paddingHorizontal: space(3) },
+  btn: { paddingVertical: space(2.5), paddingHorizontal: space(4), borderRadius: 9, alignItems: 'center', borderWidth: 1.5, borderBottomWidth: 4 },
+  btnPressed: { borderBottomWidth: 1.5, marginTop: 2.5 },
+  btnSmall: { paddingVertical: space(1.25), paddingHorizontal: space(3), borderBottomWidth: 3 },
   btnText: { fontFamily: fonts.semi, fontSize: 15 },
-  barBg: { backgroundColor: '#E2E0D8', overflow: 'hidden', flex: 1 },
+  barBg: { backgroundColor: '#DDE5E5', overflow: 'hidden', flex: 1 },
   stat: { flex: 1, minWidth: 80 },
   statLabel: { fontSize: 12, color: colors.inkSoft, fontFamily: fonts.medium },
   statValue: { fontSize: 22, fontFamily: fonts.title, color: colors.ink, marginTop: 0 },
   muted: { color: colors.inkSoft, fontSize: 13, fontFamily: fonts.body, lineHeight: 18 },
-  pill: { paddingHorizontal: space(2), paddingVertical: 2, borderRadius: 3 },
+  pill: { paddingHorizontal: space(2), paddingVertical: 2, borderRadius: 20 },
   pillText: { fontSize: 12, fontFamily: fonts.semi },
   text: { color: colors.ink, fontSize: 15, fontFamily: fonts.body },
   h: { color: colors.ink, fontSize: 16, fontFamily: fonts.semi },

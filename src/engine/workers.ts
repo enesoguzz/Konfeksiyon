@@ -15,7 +15,7 @@ export function makeWorker(s: GameState, rng: Rng, role?: StageId, skill?: numbe
     { item: 'sewing', weight: 3 },
     { item: 'finishing', weight: 1.3 },
   ])!;
-  const sk = skill ?? clamp(0.45 + rng.gaussian() * 0.18, 0.1, 0.98);
+  const sk = skill ?? clamp(0.45 + (s.investments.includes('lise') ? 0.15 : 0) + rng.gaussian() * 0.18, 0.1, 0.98);
   // Beceri arttıkça maaş beklentisi asgarinin %0–60 üstü
   const minWage = BASE_MIN_WAGE * s.market.priceLevel;
   const wage = round(minWage * (1 + sk * 0.45 + rng.range(-0.05, 0.08)), 500);
@@ -74,7 +74,7 @@ export function stageCapacity(s: GameState): Record<StageId, number> {
       .sort((a, b) => b.skill - a.skill);
     const seated = workers.slice(0, seats[stage].seats);
     const avgSpeed = seats[stage].seats > 0 ? seats[stage].speedSum / seats[stage].seats : 0;
-    cap[stage] = seated.reduce((sum, w) => sum + workerEffectiveMinutes(w), 0) * avgSpeed;
+    cap[stage] = seated.reduce((sum, w) => sum + workerEffectiveMinutes(w), 0) * avgSpeed * (s.overtime ? 1.25 : 1) * (s.investments.includes('erp') ? 1.06 : 1);
   }
   return cap;
 }
@@ -91,11 +91,24 @@ export function avgMorale(s: GameState): number {
   return s.workers.reduce((a, w) => a + w.morale, 0) / s.workers.length;
 }
 
-/** Günlük küçük gelişmeler: iş başında beceri artar, moral yavaşça 0.7'ye döner */
+/** Bu beceride bir işçinin bugün piyasada beklediği maaş */
+export function expectedWage(s: GameState, skill: number): number {
+  return BASE_MIN_WAGE * s.market.priceLevel * (1 + skill * 0.45);
+}
+
+/** İşçinin moralinin zamanla oturacağı seviye: maaşı piyasanın neresinde, mesai var mı, ortam nasıl */
+export function moraleTarget(s: GameState, w: Worker): number {
+  if (s.unpaidWages > 0) return 0.25;
+  // Maaşı piyasanın %10 altında kalan usta mutsuz olur, üstünde olan memnun
+  const pay = clamp((w.wage / expectedWage(s, w.skill) - 1) * 1.5, -0.3, 0.2);
+  return clamp(0.7 + pay - (s.overtime ? 0.18 : 0) + (s.investments.includes('kres') ? 0.1 : 0), 0.15, 0.95);
+}
+
+/** Günlük küçük gelişmeler: iş başında beceri artar, moral yavaşça hedefine döner */
 export function dailyWorkerDrift(s: GameState): void {
   for (const w of s.workers) {
     w.skill = Math.min(0.98, w.skill + 0.0006 * (1 - w.skill));
-    const target = s.unpaidWages > 0 ? 0.25 : 0.7;
+    const target = moraleTarget(s, w);
     w.morale = clamp(w.morale + (target - w.morale) * 0.03, 0, 1);
   }
 }

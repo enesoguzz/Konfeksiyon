@@ -21,6 +21,8 @@ export interface MaterialDef {
   /** Fiyatın dolara ne kadar bağlı olduğu (0..1) */
   usdExposure: number;
   kind: 'fabric' | 'trim';
+  /** Sadece şube fabrikaları kullanır; ana depoda alınıp satılmaz */
+  siteOnly?: boolean;
 }
 
 export interface ProductDef {
@@ -37,6 +39,122 @@ export interface ProductDef {
   minLevel: number;
   /** Mevsimsellik: yaz/kış talep çarpanı */
   season: { summer: number; winter: number };
+  /** Ev tekstili (havlu, bornoz) sadece haritadaki ilgili fabrikada üretilir */
+  category?: 'apparel' | 'home';
+}
+
+// ---------- Harita: şubeler (fabrika ve mağazalar) ----------
+
+export type SiteId = string;
+export type RegionId = 'istanbul' | 'turkiye' | 'dunya';
+
+interface SiteDefBase {
+  id: SiteId;
+  name: string;
+  /** Haritada kısa etiket */
+  short: string;
+  region: RegionId;
+  description: string;
+  /** Açılış bedeli (TL taban) */
+  setupCost: number;
+  /** Aylık sabit gider: kira, kadro, yönetim (TL taban) */
+  monthlyCost: number;
+  /** Giderler dolara mı bağlı? (yurt dışı) */
+  fx: boolean;
+  /** Ana atölyenin en az bu seviyede olması gerekir */
+  minLevel: number;
+}
+
+/** Kendi kendine çalışan üretim tesisi: ürettiği mal sevkiyatla ana depoya gelir */
+export interface FactorySiteDef extends SiteDefBase {
+  kind: 'factory';
+  /** Piyasa itibarı şartı (0..1) */
+  minReputation: number;
+  /** Günlük toplam kapasite (standart dakika, tüm aşamalar) */
+  dailyMinutes: number;
+  /** Dakika başına işçilik + genel gider (TL taban) */
+  laborRate: number;
+  /** Hammaddeyi yerinde kaça aldığı (1 = İstanbul fiyatı) */
+  materialFactor: number;
+  /** Birim başına navlun / nakliye (TL taban) */
+  freightPerUnit: number;
+  /** Malın depoya ulaşma süresi (gün) */
+  shipDays: number;
+  defectRate: number;
+  /** Üretebildiği ürünler */
+  products: ProductId[];
+}
+
+/** Markanın perakende mağazası */
+export interface StoreSiteDef extends SiteDefBase {
+  kind: 'store';
+  /** Marka itibarı şartı (0..1) */
+  minBrand: number;
+  /** Marka itibarı tam iken günlük müşteri talebi (adet) */
+  traffic: number;
+  /** Semtin fiyat çarpanı */
+  priceMul: number;
+  /** Buradaki her satışın marka itibarına katkı çarpanı */
+  prestige: number;
+}
+
+export type SiteDef = FactorySiteDef | StoreSiteDef;
+
+/** Müdürün huyu: şubeyi nasıl yönettiğini ve sorunları nasıl çözdüğünü belirler */
+export type ManagerTrait = 'hesapci' | 'titiz' | 'siki' | 'babacan';
+
+export interface Manager {
+  id: string;
+  name: string;
+  trait: ManagerTrait;
+  /** 0..1: yüksekse sorunların çoğunu sana getirmeden çözer */
+  skill: number;
+  /** Maaşı: asgari ücretin katı (şubenin büyüklüğüyle de çarpılır) */
+  wageMul: number;
+  hiredDay: number;
+  quip?: string;
+}
+
+export type WageTier = 'low' | 'mid' | 'high';
+export type QualityTier = 'fast' | 'normal' | 'strict';
+
+/** Bir şubenin çalışma düzeni: ücret, mesai, kalite. Şablon da aynı tiptedir. */
+export interface SitePolicy {
+  wage: WageTier;
+  overtime: boolean;
+  quality: QualityTier;
+}
+
+export interface SiteNote {
+  day: number;
+  text: string;
+}
+
+export interface Site {
+  defId: SiteId;
+  openedDay: number;
+  /** Fabrika: üretilen ürün (yoksa hat duruyor) */
+  productId?: ProductId;
+  /** Fabrika: kapasite kullanım oranı 0..1 */
+  rate: number;
+  /** Şubenin müdürü (yoksa usta başı vekâleten idare eder, verim düşer) */
+  manager?: Manager;
+  /** Şubeye özel düzen; yoksa şube şablonu izler */
+  policy?: SitePolicy;
+  /** 0..1 kadronun huzuru: düşükse verim düşer, sorun çıkar */
+  huzur: number;
+  /** İş bırakma, arıza vb. ile şubenin durduğu son gün */
+  haltedUntil?: number;
+  /** Müdürün kendi çözdüğü işlerin kısa defteri (en yenisi başta) */
+  notes: SiteNote[];
+}
+
+/** Yoldaki mal: şube fabrikasından ana depoya */
+export interface Shipment {
+  from: SiteId;
+  productId: ProductId;
+  qty: number;
+  arriveDay: number;
 }
 
 export interface MachineDef {
@@ -131,6 +249,8 @@ export interface Order {
   deliveredDay?: number;
   /** Teslim edilen sağlam adet */
   deliveredQty?: number;
+  /** "Sipariş hazır" uyarısı verildi mi? */
+  readyNotified?: boolean;
 }
 
 /** Üretim partisi (iş emri). Aşamalar arası yarı mamul (WIP) burada tutulur. */
@@ -164,6 +284,11 @@ export interface Receivable {
   status: 'open' | 'paid' | 'defaulted';
   /** Kaç kez ertelendi ("abi haftaya") */
   postponed: number;
+  /**
+   * Bankaya kırdırıldıysa: hangi gün, kaça. Çek rüculudur; vadesinde ödenmezse
+   * banka parayı senden geri alır ve alacak yeniden sana döner.
+   */
+  factored?: { day: number; paid: number };
 }
 
 export interface Loan {
@@ -199,11 +324,46 @@ export interface Market {
 
 export interface Brand {
   name: string;
-  /** 0..1 marka bilinirliği */
+  /** 0..1 marka itibarı (bilinirlik); sattıkça artar, satmayınca söner */
   awareness: number;
   /** Mağaza/e-ticaret satış fiyat çarpanı (toptana göre) */
   retailMarkup: number;
   launchedDay: number;
+  /** Markanın bugüne kadar sattığı adet */
+  unitsSold: number;
+  /** Markanın bugüne kadar kazandırdığı net gelir */
+  revenue: number;
+  /** Son 30 günün net marka geliri (günlük hareketli toplam) */
+  recentRevenue: number;
+  /** Rafa konmayan ürünler (ürün id -> true ise mağazalarda satılmaz) */
+  offShelf: Record<ProductId, boolean>;
+  /** Fiyat politikası: ucuz çok satar, pahalı az satar ama markayı parlatır */
+  priceTier: PriceTier;
+}
+
+export type PriceTier = 'low' | 'mid' | 'high';
+
+/** Kalıcı yatırım (geç oyunun harcama yerleri) */
+export interface InvestmentDef {
+  id: string;
+  name: string;
+  description: string;
+  /** Ne işe yaradığının kısa özeti */
+  effect: string;
+  cost: number;
+  monthlyCost: number;
+  minLevel: number;
+}
+
+/** Hedef / kilometre taşı */
+export interface GoalDef {
+  id: string;
+  title: string;
+  text: string;
+  /** [şu an, hedef] */
+  progress: (s: GameState) => [number, number];
+  /** İlerleme para ise kısa TL gösterimi kullanılır */
+  money?: boolean;
 }
 
 export type LogKind = 'info' | 'good' | 'bad' | 'event' | 'money';
@@ -238,6 +398,10 @@ export interface Stats {
   ordersDelivered: number;
   ordersLate: number;
   badDebt: number;
+  /** Teslim edilen ihracat siparişi sayısı */
+  exportDelivered: number;
+  /** Bugüne kadar ödenen kurumlar vergisi */
+  taxPaid: number;
   /** Kategori bazında kümülatif gelir (+) / gider (-) */
   ledger: Record<string, number>;
 }
@@ -265,6 +429,22 @@ export interface GameState {
   loans: Loan[];
   market: Market;
   brand?: Brand;
+  /** Haritada açılmış şubeler (fabrikalar ve mağazalar) */
+  sites: Site[];
+  /** Şube fabrikalarından yolda olan mallar */
+  shipments: Shipment[];
+  /** Şube şablonu: yeni şube bu düzenle açılır, kendi düzeni olmayan şubeler bunu izler */
+  sitePolicy: SitePolicy;
+  /** Şablon bir kez Merter'deki düzenden alındı mı? (ilk şubede kendiliğinden alınır) */
+  sitePolicySet: boolean;
+  /** İş arayan müdür adayları (iki haftada bir yenilenir) */
+  managerPool: Manager[];
+  /** Bir şube sorununun en son senin önüne geldiği gün */
+  siteIssueDay: number;
+  /** Sahaya inilen şube: geçici olarak verimi ve huzuru artar */
+  visit?: { siteId: SiteId; untilDay: number };
+  /** Particiye son günlerde dökülen mal (adet); fiyatı kırar, zamanla erir */
+  particiGlut: number;
   pendingEvents: PendingEvent[];
   /** Olay id -> en son tetiklendiği gün (tekrar sıklığını sınırlamak için) */
   eventCooldowns: Record<string, number>;
@@ -275,6 +455,21 @@ export interface GameState {
   /** Arka arkaya negatif kasa ile geçen gün */
   daysInRed: number;
   gameOver?: { day: number; reason: string };
+  /** Tamamlanan hedefler */
+  goalsDone: string[];
+  /** Bütün hedefler tamamlandıysa: oyunun kazanıldığı gün (oyun devam eder) */
+  won?: { day: number; seen: boolean };
+  /** Yapılan kalıcı yatırımlar */
+  investments: string[];
+  /** Fazla mesai açık mı? (kapasite artar, maliyet ve yorgunluk da) */
+  overtime: boolean;
+  /** Son vergi döneminde hesaba katılan kümülatif net (gelir - gider) */
+  taxMark: number;
+  /** İlk adımlar rehberi */
+  tutorial: { dismissed: boolean };
+  /** Oyuncunun dikkatini isteyen gelişmelerin sayacı (arayüz hızlı ilerlemeyi durdurur) */
+  alertSeq: number;
+  lastAlert?: string;
   log: LogEntry[];
   stats: Stats;
   nextId: number;
@@ -284,6 +479,19 @@ export interface GameState {
 
 export type Action =
   | { type: 'buyMaterial'; materialId: MaterialId; qty: number }
+  /** Siparişin kalan adedi için eksik malzemeyi al ve kesime ver */
+  | { type: 'buyForOrder'; orderId: string }
+  | { type: 'raiseWage'; workerId: string }
+  | { type: 'trainWorker'; workerId: string }
+  | { type: 'giveBonus' }
+  | { type: 'setOvertime'; on: boolean }
+  | { type: 'setShelf'; productId: ProductId; on: boolean }
+  | { type: 'setPriceTier'; tier: PriceTier }
+  | { type: 'invest'; investmentId: string }
+  /** Fason ver: başka atölyeye diktir, mal birkaç gün sonra depoya gelir */
+  | { type: 'outsource'; productId: ProductId; qty: number }
+  | { type: 'dismissTutorial' }
+  | { type: 'ackWin' }
   | { type: 'hireWorker'; candidateIndex: number }
   | { type: 'fireWorker'; workerId: string }
   | { type: 'setInsured'; workerId: string; insured: boolean }
@@ -292,7 +500,7 @@ export type Action =
   | { type: 'repairMachine'; machineId: string }
   | { type: 'acceptOrder'; orderId: string }
   | { type: 'declineOrder'; orderId: string }
-  | { type: 'startLot'; productId: ProductId; quantity: number; orderId?: string }
+  | { type: 'startLot'; productId: ProductId; quantity: number; orderId?: string; autoBuy?: boolean }
   | { type: 'deliverOrder'; orderId: string }
   | { type: 'sellStock'; productId: ProductId; qty: number; quality: 'good' | 'defect' }
   | { type: 'takeLoan'; amount: number }
@@ -300,6 +508,18 @@ export type Action =
   | { type: 'upgradeFacility' }
   | { type: 'launchBrand'; name: string }
   | { type: 'runCampaign'; budget: number }
+  | { type: 'openSite'; siteId: SiteId }
+  | { type: 'closeSite'; siteId: SiteId }
+  | { type: 'setSiteProduction'; siteId: SiteId; productId?: ProductId; rate: number }
+  | { type: 'assignManager'; siteId: SiteId; candidateId: string }
+  | { type: 'dismissManager'; siteId: SiteId }
+  /** Şablonu değiştir: kendi düzeni olmayan bütün şubeler aynı anda değişir */
+  | { type: 'setTemplate'; policy: SitePolicy }
+  /** Merter'deki ücret, mesai ve kalite düzenini şablon yap */
+  | { type: 'templateFromHq' }
+  /** Şubeye özel düzen; policy verilmezse şube şablona döner */
+  | { type: 'setSitePolicy'; siteId: SiteId; policy?: SitePolicy }
+  | { type: 'visitSite'; siteId: SiteId }
   | { type: 'resolveEvent'; instanceId: string; choiceId: string }
   | { type: 'factorReceivable'; receivableId: string };
 

@@ -15,6 +15,19 @@ export function log(s: GameState, kind: LogKind, text: string): void {
   if (s.log.length > MAX_LOG) s.log.length = MAX_LOG;
 }
 
+/** Oyuncunun görmesi gereken gelişme: deftere yazılır ve hızlı ilerlemeyi durdurur */
+export function alert(s: GameState, kind: LogKind, text: string): void {
+  log(s, kind, text);
+  s.alertSeq += 1;
+  s.lastAlert = text;
+}
+
+/** İtibar kazancı: tepeye yaklaştıkça zorlaşır (herkes %100 olamaz) */
+export function gainReputation(s: GameState, amount: number): void {
+  const boost = s.investments.includes('kalite') ? 1.3 : 1;
+  s.reputation = clamp(s.reputation + amount * boost * (1 - s.reputation), 0, 1);
+}
+
 export function clamp(v: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, v));
 }
@@ -25,7 +38,8 @@ export function round(v: number, step = 1): number {
 
 export type ExpenseCategory =
   | 'materials' | 'wages' | 'rent' | 'overhead' | 'interest' | 'machines'
-  | 'facility' | 'marketing' | 'fines' | 'other';
+  | 'facility' | 'marketing' | 'fines' | 'other' | 'sites' | 'siteProduction'
+  | 'chargeback' | 'tax' | 'investments' | 'outsourcing';
 export type IncomeCategory = 'orderSales' | 'stockSales' | 'brandSales' | 'assetSales';
 
 /** Para çıkışı. Gelir-gider tablosuna (ledger) kategoriyle yazılır. */
@@ -63,6 +77,19 @@ export function isSummer(day: number): boolean {
   return m >= 3 && m <= 8; // Nisan–Eylül
 }
 
+/** Yaz ağırlığı 0..1: Ocak ortası 0, Temmuz ortası 1 (yumuşak geçiş) */
+export function summerness(day: number): number {
+  // Gün 1 = 1 Mart. Temmuz ortası = gün 136.
+  return 0.5 + 0.5 * Math.cos(((day - 136) / 360) * 2 * Math.PI);
+}
+
+/** Ürünün o günkü mevsim çarpanı (yaz ve kış değerleri arasında) */
+export function seasonFactor(productId: string, day: number): number {
+  const p = productById(productId);
+  const w = summerness(day);
+  return p.season.winter + (p.season.summer - p.season.winter) * w;
+}
+
 /** Malzemenin bugünkü birim fiyatı */
 export function materialPrice(s: GameState, materialId: string): number {
   const def = materialById(materialId);
@@ -79,9 +106,10 @@ export function materialPrice(s: GameState, materialId: string): number {
 /** Ürünün bugünkü piyasa toptan fiyatı (talep, mevsim, trend, sektör dahil) */
 export function productMarketPrice(s: GameState, productId: string): number {
   const p = productById(productId);
-  const season = isSummer(s.day) ? p.season.summer : p.season.winter;
+  const season = seasonFactor(productId, s.day);
   const trend = s.market.productTrend[productId] ?? 1;
-  const demandFactor = 0.75 + 0.25 * season * trend * s.market.sectorIndex;
+  // Mevsim dışı mal ucuzlar: temmuzda kaban, ocakta tişört para etmez
+  const demandFactor = 0.62 + 0.38 * season * trend * s.market.sectorIndex;
   return Math.round(p.basePrice * s.market.priceLevel * demandFactor);
 }
 

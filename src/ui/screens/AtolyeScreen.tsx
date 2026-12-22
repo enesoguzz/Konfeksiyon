@@ -2,7 +2,15 @@ import React from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import {
   FACILITY_LEVELS,
+  INVESTMENTS,
   MACHINES,
+  OUTSOURCE_MIN_LEVEL,
+  formatTLShort,
+  lotMaterialCost,
+  outsourceDays,
+  outsourceUnitCost,
+  seasonFactor,
+  upgradeRequirements,
   STAGES,
   STAGE_NAMES,
   dailyOverhead,
@@ -17,6 +25,7 @@ import {
 } from '../../engine';
 import { Bar, Button, Card, Muted, Pill, Row, Stat, styles } from '../components';
 import { useGame, useGameState } from '../GameContext';
+import { ProductionLine } from '../scene/ProductionLine';
 import { colors, fonts, space } from '../theme';
 
 export function AtolyeScreen() {
@@ -27,6 +36,7 @@ export function AtolyeScreen() {
   const next = FACILITY_LEVELS.find((f) => f.level === s.facilityLevel + 1);
   const maxCap = Math.max(...STAGES.map((st) => cap[st]), 1);
   const available = PRODUCTS.filter((p) => p.minLevel <= s.facilityLevel);
+  const req = upgradeRequirements(s.facilityLevel);
 
   return (
     <ScrollView contentContainerStyle={{ padding: space(4) }}>
@@ -38,9 +48,20 @@ export function AtolyeScreen() {
           <Stat label="Defo oranı" value={`%${(defectRate(s) * 100).toFixed(1)}`} tone={defectRate(s) > 0.06 ? 'warn' : undefined} />
         </Row>
         <Muted>Günlük genel gider: {formatTL(dailyOverhead(s))}</Muted>
+        <Row style={{ justifyContent: 'space-between', marginTop: space(3) }}>
+          <View style={{ flex: 1 }}>
+            <Text style={styles.h}>Fazla mesai {s.overtime ? 'açık' : 'kapalı'}</Text>
+            <Muted>Kapasite %25 artar. Mesai ücreti günlük gidere biner, moral düşer, defo artar. Sıkışık işte aç, iş bitince kapat.</Muted>
+          </View>
+          <Button small kind={s.overtime ? 'bad' : 'ghost'} label={s.overtime ? 'Mesaiyi bitir' : 'Mesaiye bırak'} onPress={() => dispatch({ type: 'setOvertime', on: !s.overtime })} />
+        </Row>
       </Card>
 
       <Card icon="machine" title="Üretim hattı">
+        <ProductionLine state={s} />
+        <View style={{ marginBottom: space(3), marginTop: space(1) }}>
+          <Muted>Kumaş kesilir, dikilir, ütülenir, paketlenir ve depoya iner. Bandın durduğu yer işin tıkandığı yerdir.</Muted>
+        </View>
         {STAGES.map((st) => {
           const wip = s.lots.reduce((a, l) => a + l.queue[st], 0);
           const workers = s.workers.filter((w) => w.role === st).length;
@@ -77,33 +98,110 @@ export function AtolyeScreen() {
       </Card>
 
       <Card icon="box" title="Stoğa üret">
-        <Muted>Siparişsiz üretim: elinde mal olur, partiye ya da (markan varsa) mağazana satarsın.</Muted>
-        {available.map((p) => (
-          <Row key={p.id} style={{ justifyContent: 'space-between', marginTop: space(2) }}>
-            <Text style={styles.text}>{p.name}</Text>
-            <Row>
-              <Button small kind="ghost" label="+100" onPress={() => dispatch({ type: 'startLot', productId: p.id, quantity: 100 })} />
-              <Button small kind="ghost" label="+500" onPress={() => dispatch({ type: 'startLot', productId: p.id, quantity: 500 })} />
-            </Row>
-          </Row>
-        ))}
+        <Muted>Siparişsiz üretim: elinde mal olur, partiye ya da (markan varsa) kendi mağazalarında satarsın. Eksik malzeme kendiliğinden alınır. Mevsimi geçen mal ucuza gider.</Muted>
+        {available.map((p) => {
+          const daily = Math.max(10, estimatedDailyOutput(s, p.id));
+          const round = (n: number) => (n >= 1000 ? Math.round(n / 100) * 100 : Math.max(10, Math.round(n / 10) * 10));
+          const season = seasonFactor(p.id, s.day + 20);
+          return (
+            <View key={p.id} style={{ marginTop: space(3) }}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Text style={styles.h}>{p.name}</Text>
+                <Pill text={season > 1.1 ? 'Mevsimi' : season < 0.8 ? 'Mevsim dışı' : 'Normal'} tone={season > 1.1 ? 'good' : season < 0.8 ? 'warn' : 'ink'} />
+              </Row>
+              <Row style={{ marginTop: 4, flexWrap: 'wrap' }}>
+                {[
+                  ['1 gün', round(daily)],
+                  ['3 gün', round(daily * 3)],
+                  ['1 hafta', round(daily * 7)],
+                ].map(([label, q]) => (
+                  <Button
+                    key={String(label)}
+                    small
+                    kind="ghost"
+                    label={`${label}: ${q} · ${formatTLShort(lotMaterialCost(s, p.id, Number(q), false))}`}
+                    onPress={() => dispatch({ type: 'startLot', productId: p.id, quantity: Number(q), autoBuy: true })}
+                  />
+                ))}
+              </Row>
+            </View>
+          );
+        })}
       </Card>
+
+      {s.facilityLevel >= OUTSOURCE_MIN_LEVEL && (
+        <Card icon="people" title="Fason ver">
+          <Muted>Kendi hattın doluyken işi başka atölyeye diktir. Kumaş senden, dikim onlardan; mal birkaç gün sonra depoya gelir ve siparişlerde kullanılır. Kendi dikiminden pahalıdır, yaklaşık %5 defo çıkar.</Muted>
+          {available.map((p) => {
+            const unit = outsourceUnitCost(s, p.id);
+            return (
+              <View key={p.id} style={{ marginTop: space(3) }}>
+                <Text style={styles.h}>
+                  {p.name} <Text style={styles.muted}>· adedi {formatTL(unit)}</Text>
+                </Text>
+                <Row style={{ marginTop: 4, flexWrap: 'wrap' }}>
+                  {[2000, 10_000, 30_000].map((q) => (
+                    <Button
+                      key={q}
+                      small
+                      kind="ghost"
+                      label={`${q.toLocaleString('tr-TR')} · ${formatTLShort(unit * q)} · ${outsourceDays(p.id, q)} gün`}
+                      onPress={() => dispatch({ type: 'outsource', productId: p.id, qty: q })}
+                    />
+                  ))}
+                </Row>
+              </View>
+            );
+          })}
+        </Card>
+      )}
 
       {next && (
         <Card icon="building" title={`Büyü: ${next.name}`}>
           <Muted>{next.description}</Muted>
           <Muted>Açılanlar: {next.unlocks.join(', ')}</Muted>
           <Muted>
-            Bedel: {formatTL(next.upgradeCost * s.market.priceLevel)} · Kira: {formatTL(next.monthlyRent * s.market.priceLevel)}/ay · Gerekli itibar: %
-            {Math.round((0.2 + 0.1 * s.facilityLevel) * 100)}
+            Bedel: {formatTL(next.upgradeCost * s.market.priceLevel)} · Kira: {formatTL(next.monthlyRent * s.market.priceLevel)}/ay
           </Muted>
+          <Requirement ok={s.stats.ordersDelivered >= req.delivered} text={`En az ${req.delivered} sipariş teslim etmiş olmak (şu an ${s.stats.ordersDelivered})`} />
+          <Requirement ok={s.reputation >= req.reputation} text={`Piyasa itibarı en az %${Math.round(req.reputation * 100)} (şu an %${Math.round(s.reputation * 100)})`} />
+          <Requirement ok={s.cash >= next.upgradeCost * s.market.priceLevel} text={`Kasada ${formatTLShort(next.upgradeCost * s.market.priceLevel)}`} />
+          <Muted>Taşınınca alıcılar daha büyük iş getirir; kadron küçükse o işler yetişmez. Önce adam ve makine.</Muted>
           <View style={{ marginTop: space(2) }}>
             <Button label="Taşın / Büyü" onPress={() => dispatch({ type: 'upgradeFacility' })} />
           </View>
         </Card>
       )}
+
+      <Card icon="star" title="Yatırımlar">
+        <Muted>Kalıcı iyileştirmeler. Her biri bir kez yapılır, aylık gideri vardır.</Muted>
+        {INVESTMENTS.map((d) => {
+          const have = s.investments.includes(d.id);
+          const locked = s.facilityLevel < d.minLevel;
+          const cost = d.cost * s.market.priceLevel;
+          return (
+            <View key={d.id} style={{ marginTop: space(3), opacity: locked ? 0.55 : 1 }}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Text style={[styles.h, { flex: 1 }]}>{d.name}</Text>
+                {have ? <Pill text="Kuruldu" tone="good" /> : locked ? <Pill text={facilityByLevel(d.minLevel).name} /> : <Pill text={formatTLShort(cost)} tone="accent" />}
+              </Row>
+              <Muted>{d.effect}</Muted>
+              {!have && !locked && (
+                <Row style={{ justifyContent: 'space-between', marginTop: 4 }}>
+                  <Muted>Aylık {formatTLShort(d.monthlyCost * s.market.priceLevel)}</Muted>
+                  <Button small label="Yatırım yap" disabled={s.cash < cost} onPress={() => dispatch({ type: 'invest', investmentId: d.id })} />
+                </Row>
+              )}
+            </View>
+          );
+        })}
+      </Card>
     </ScrollView>
   );
+}
+
+function Requirement({ ok, text }: { ok: boolean; text: string }) {
+  return <Text style={{ color: ok ? colors.good : colors.warn, fontSize: 14, fontFamily: fonts.medium, marginTop: 2 }}>{ok ? 'Tamam' : 'Eksik'} · {text}</Text>;
 }
 
 function LotRow({ lot }: { lot: Lot }) {

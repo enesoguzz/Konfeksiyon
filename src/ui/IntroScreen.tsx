@@ -1,6 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Animated, Easing, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import type { GameState } from '../engine';
+import Svg, { Circle, G, Line, Path, Rect } from 'react-native-svg';
 import { WorkshopScene } from './scene/WorkshopScene';
 import { play, startAmbience } from './sound';
 import { colors, fonts, space } from './theme';
@@ -22,7 +23,7 @@ export function IntroScreen({ state, onDone }: { state: GameState; onDone: () =>
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const doorW = Math.min(width - space(8), 460);
-  const doorH = Math.min(height * 0.42, doorW * 0.475); // sahnenin en-boy oranı
+  const doorH = Math.min(height * 0.42, doorW * 0.5); // sahnenin en-boy oranı
 
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
   const later = (ms: number, fn: () => void) => timers.current.push(setTimeout(fn, ms));
@@ -63,7 +64,14 @@ export function IntroScreen({ state, onDone }: { state: GameState; onDone: () =>
 
   return (
     <View style={st.root}>
-      {/* Gece gökyüzü + bina cephesi */}
+      {/* Sabah gökyüzü: güneş ve bulutlar */}
+      <View style={st.sky}>
+        <View style={st.sun} />
+        <View style={[st.cloud, { top: '18%', left: '8%', width: 86 }]} />
+        <View style={[st.cloud, { top: '34%', right: '24%', width: 58 }]} />
+        <UpperFloor width={doorW + space(10)} />
+      </View>
+      {/* Bina cephesi */}
       <View style={[st.facade, { width: doorW + space(10) }]}>
         {/* Tabela */}
         <View style={st.sign}>
@@ -92,6 +100,7 @@ export function IntroScreen({ state, onDone }: { state: GameState; onDone: () =>
         <View style={st.sidewalk} />
       </View>
 
+      <View style={st.street}>
       <View style={st.bottom}>
         {phase === 'closed' && (
           <>
@@ -121,15 +130,61 @@ export function IntroScreen({ state, onDone }: { state: GameState; onDone: () =>
           </Pressable>
         )}
       </View>
+      </View>
     </View>
   );
 }
 
+/** Dükkânın üst katı: panjurlu pencereler, balkonda çamaşır, klima */
+function UpperFloor({ width }: { width: number }) {
+  const INK = '#14151C';
+  const w = 400;
+  const shirts = ['#E5482D', '#FFFFFF', '#2F6FDB', '#FFC21A', '#E8679A', '#1E9E7A'];
+  return (
+    <Svg width={width} height={(width * 96) / w} viewBox={`0 0 ${w} 96`}>
+      <Rect x={1} y={6} width={w - 2} height={92} fill="#F08A6B" stroke={INK} strokeWidth={2} />
+      <Rect x={0} y={0} width={w} height={9} fill="#C2331A" stroke={INK} strokeWidth={2} />
+      {[34, 286].map((x, k) => (
+        <G key={x}>
+          <Rect x={x} y={26} width={80} height={52} fill={k ? '#FFE27A' : '#8FD3F4'} stroke={INK} strokeWidth={2} />
+          <Line x1={x + 40} y1={26} x2={x + 40} y2={78} stroke={INK} strokeWidth={1.6} />
+          <Rect x={x - 14} y={26} width={14} height={52} fill="#1E9E7A" stroke={INK} strokeWidth={1.6} />
+          <Rect x={x + 80} y={26} width={14} height={52} fill="#1E9E7A" stroke={INK} strokeWidth={1.6} />
+          <Path d={`M${x - 11} 36 h8 M${x - 11} 46 h8 M${x - 11} 56 h8 M${x - 11} 66 h8 M${x + 83} 36 h8 M${x + 83} 46 h8 M${x + 83} 56 h8 M${x + 83} 66 h8`} stroke={INK} strokeWidth={1} />
+          <Rect x={x - 6} y={78} width={92} height={5} fill="#FFF6E0" stroke={INK} strokeWidth={1.6} />
+        </G>
+      ))}
+      {/* Perde arkasında biri */}
+      <Path d="M300 78 v-14 a9 9 0 0 1 18 0 v14 z" fill="#2B3350" />
+      {/* Çamaşır ipi */}
+      <Path d="M128 34 Q200 52 272 34" stroke={INK} strokeWidth={1.2} fill="none" />
+      {shirts.map((c, i) => {
+        const x = 140 + i * 21;
+        const y = 39 + Math.sin(((i + 0.5) / 6) * Math.PI) * 8;
+        return i % 3 === 2 ? (
+          <Path key={i} d={`M${x} ${y} h12 l1 22 h-5 l-2 -13 l-2 13 h-5 z`} fill={c} stroke={INK} strokeWidth={1.2} strokeLinejoin="round" />
+        ) : (
+          <Path key={i} d={`M${x + 2} ${y} q4 3 8 0 l5 3 l-2 5 l-3 -1.5 v13 h-8 v-13 l-3 1.5 l-2 -5 z`} fill={c} stroke={INK} strokeWidth={1.2} strokeLinejoin="round" />
+        );
+      })}
+      {/* Klima ve damlayan su */}
+      <Rect x={186} y={70} width={34} height={20} rx={2} fill="#E9EDF2" stroke={INK} strokeWidth={1.6} />
+      <Circle cx={203} cy={80} r={6.5} fill="none" stroke={INK} strokeWidth={1.2} />
+      <Path d="M203 73.5 v13 M196.5 80 h13" stroke={INK} strokeWidth={0.9} />
+    </Svg>
+  );
+}
+
 const st = StyleSheet.create({
-  root: { flex: 1, backgroundColor: '#17181A', alignItems: 'center', justifyContent: 'center' },
-  facade: { backgroundColor: '#8F897C', alignItems: 'center', paddingTop: space(4), borderWidth: 1.5, borderBottomWidth: 0, borderColor: '#0E0F0D' },
+  root: { flex: 1, backgroundColor: '#8FD3F4', alignItems: 'center' },
+  sky: { flex: 1, alignSelf: 'stretch', alignItems: 'center', justifyContent: 'flex-end', minHeight: 110 },
+  sun: { position: 'absolute', top: '12%', right: '10%', width: 64, height: 64, borderRadius: 32, backgroundColor: '#FFC21A', borderWidth: 2, borderColor: '#14151C' },
+  cloud: { position: 'absolute', height: 24, borderRadius: 12, backgroundColor: '#FFFFFF', borderWidth: 2, borderColor: '#14151C' },
+  street: { alignSelf: 'stretch', backgroundColor: '#2B3350', borderTopWidth: 2, borderColor: '#14151C', paddingBottom: space(8) },
+  facade: { backgroundColor: '#F08A6B', alignItems: 'center', paddingTop: space(4), borderWidth: 2, borderTopWidth: 0, borderBottomWidth: 0, borderColor: '#14151C' },
   sign: {
-    backgroundColor: '#E3B529',
+    backgroundColor: '#FFC21A',
+    transform: [{ rotate: '-1deg' }],
     borderWidth: 1.5,
     borderColor: '#0E0F0D',
     paddingHorizontal: space(4),
@@ -140,17 +195,17 @@ const st = StyleSheet.create({
     maxWidth: '92%',
   },
   signName: { color: '#1C1D1A', fontSize: 30, fontFamily: fonts.title, letterSpacing: 0.5 },
-  signSub: { color: '#1C1D1A', fontSize: 12, fontFamily: fonts.semi, borderTopWidth: 1.5, borderColor: '#C23B2E', paddingTop: 2 },
-  door: { overflow: 'hidden', borderWidth: 3, borderColor: '#0E0F0D', borderBottomWidth: 0, backgroundColor: '#0C0D0E' },
-  shutter: { backgroundColor: '#A3A6A3', overflow: 'hidden' },
-  lamella: { height: LAMELLA, borderBottomWidth: 1, borderColor: '#4E504C', backgroundColor: '#A9ACA8', borderTopWidth: 1, borderTopColor: '#C3C5C0' },
-  handle: { position: 'absolute', bottom: 8, alignSelf: 'center', width: 34, height: 6, backgroundColor: '#2B2C29' },
-  graffiti: { position: 'absolute', top: '36%', alignSelf: 'center', color: '#1C1D1A', fontFamily: fonts.titleSemi, fontSize: 15, opacity: 0.45, transform: [{ rotate: '-3deg' }] },
-  sidewalk: { height: 14, alignSelf: 'stretch', backgroundColor: '#6F706B', borderTopWidth: 1.5, borderColor: '#0E0F0D' },
-  bottom: { marginTop: space(8), alignItems: 'center', gap: space(3), minHeight: 140, width: '100%', paddingHorizontal: space(6) },
-  time: { color: '#B9B6AB', fontSize: 14, textAlign: 'center', fontFamily: fonts.body },
-  greet: { color: '#F7F5EE', fontSize: 28, fontFamily: fonts.title, textAlign: 'center', marginBottom: space(1) },
-  cta: { backgroundColor: colors.accent, paddingVertical: space(3.5), paddingHorizontal: space(10), borderRadius: 4, marginTop: space(2) },
-  ctaText: { color: '#1C1D1A', fontFamily: fonts.semi, fontSize: 17 },
-  skip: { color: '#8A8C85', fontSize: 13, textDecorationLine: 'underline', fontFamily: fonts.body },
+  signSub: { color: '#B8281A', fontSize: 12, fontFamily: fonts.semi, borderTopWidth: 2, borderColor: '#DC3A26', paddingTop: 2 },
+  door: { overflow: 'hidden', borderWidth: 3, borderColor: '#14151C', borderBottomWidth: 0, backgroundColor: '#0B0C14' },
+  shutter: { backgroundColor: '#2A8FA0', overflow: 'hidden' },
+  lamella: { height: LAMELLA, borderBottomWidth: 1.5, borderColor: '#14151C', backgroundColor: '#35A7B8', borderTopWidth: 1.5, borderTopColor: '#7FD3DF' },
+  handle: { position: 'absolute', bottom: 8, alignSelf: 'center', width: 38, height: 8, borderRadius: 4, backgroundColor: '#FFC21A', borderWidth: 1.5, borderColor: '#14151C' },
+  graffiti: { position: 'absolute', top: '36%', alignSelf: 'center', color: '#FFFFFF', fontFamily: fonts.title, fontSize: 17, opacity: 0.9, transform: [{ rotate: '-4deg' }] },
+  sidewalk: { height: 16, alignSelf: 'stretch', backgroundColor: '#8D93A8', borderTopWidth: 2, borderColor: '#14151C' },
+  bottom: { marginTop: space(6), alignItems: 'center', gap: space(3), minHeight: 140, width: '100%', paddingHorizontal: space(6) },
+  time: { color: '#C9D0F0', fontSize: 14, textAlign: 'center', fontFamily: fonts.body },
+  greet: { color: '#FFFFFF', fontSize: 28, fontFamily: fonts.title, textAlign: 'center', marginBottom: space(1) },
+  cta: { backgroundColor: colors.accent, paddingVertical: space(3.5), paddingHorizontal: space(10), borderRadius: 12, marginTop: space(2), borderWidth: 2, borderBottomWidth: 6, borderColor: '#0B0C14' },
+  ctaText: { color: '#1B1C24', fontFamily: fonts.title, fontSize: 21 },
+  skip: { color: '#9AA3CF', fontSize: 13, textDecorationLine: 'underline', fontFamily: fonts.body },
 });

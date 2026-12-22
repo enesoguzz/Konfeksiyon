@@ -1,28 +1,28 @@
 /**
- * Görsel kimlik: atölye defteri + eski sanayi makinesi.
- * Nötr kâğıt zemin, neredeyse siyah mürekkep, eski dikiş makinesi yeşili,
- * dikkat bandı sarısı ve sadece uyarılar için sinyal kırmızısı.
+ * Görsel kimlik: atölyenin kendi renkleri.
+ * Yağlı boya duvar turkuazı, mezura sarısı, çay tabağı kırmızısı; beyaz kâğıt
+ * üstünde koyu mürekkep. Renkler doygun tutulur, soluk krem tonlardan kaçınılır.
  */
 export const colors = {
-  bg: '#EEEDE8', // irsaliye kâğıdı
-  card: '#FBFAF7',
-  ink: '#1C1D1A',
-  inkSoft: '#5E605A',
-  line: '#D9D7CF',
-  primary: '#1F4A3B', // eski makine yeşili
-  primarySoft: '#DCE6DF',
-  accent: '#E3B529', // dikkat bandı sarısı
-  accentSoft: '#F6EBC4',
-  good: '#2F6B4A',
-  goodSoft: '#DCEBE1',
-  bad: '#C23B2E',
-  badSoft: '#F4DAD6',
-  warn: '#A86A12',
-  warnSoft: '#F5E6CC',
+  bg: '#E9F0EF',
+  card: '#FFFFFF',
+  ink: '#1B1C24',
+  inkSoft: '#565A68',
+  line: '#CBD5D6',
+  primary: '#0E7F7A', // duvar turkuazının koyusu
+  primarySoft: '#D2F0EC',
+  accent: '#FFC21A', // mezura sarısı
+  accentSoft: '#FFF0B8',
+  good: '#15935A',
+  goodSoft: '#D5F3E2',
+  bad: '#DC3A26', // çay tabağı kırmızısı
+  badSoft: '#FDDDD6',
+  warn: '#B86200',
+  warnSoft: '#FFE7BF',
   stage: {
-    cutting: '#6B5B4B', // kesim masası ahşabı
-    sewing: '#1F4A3B',
-    finishing: '#48627A', // buhar mavisi
+    cutting: '#E5482D',
+    sewing: '#0E7F7A',
+    finishing: '#2F6FDB', // buhar mavisi
   },
 };
 
@@ -34,5 +34,5 @@ export const fonts = {
   titleSemi: 'BarlowCondensed_600SemiBold',
 };
 
-export const radius = 6;
+export const radius = 10;
 export const space = (n: number) => n * 4;
