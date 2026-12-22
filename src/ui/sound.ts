@@ -2,8 +2,8 @@ import { createAudioPlayer, setAudioModeAsync, type AudioPlayer } from 'expo-aud
 
 /**
  * Basit ses yöneticisi. Sesler scripts/generate-sounds.py ile sentezlendi (telifsiz).
- * Tarayıcılar ilk dokunuştan önce ses çalmaya izin vermez; bu yüzden ilk ses
- * "Kepengi aç" düğmesine basılınca başlar.
+ * Tarayıcılar ilk dokunuştan önce ses çalmaya izin vermez; açılış sahnesi bu
+ * yüzden webde gerekirse bir dokunuş bekler (IntroScreen).
  */
 const SOURCES = {
   shutter: require('../../assets/sounds/shutter.wav'),
@@ -11,6 +11,9 @@ const SOURCES = {
   machines: require('../../assets/sounds/machines.wav'),
   tea: require('../../assets/sounds/tea.wav'),
   cash: require('../../assets/sounds/cash.wav'),
+  step1: require('../../assets/sounds/step1.wav'),
+  step2: require('../../assets/sounds/step2.wav'),
+  theme: require('../../assets/sounds/theme.wav'),
 } as const;
 
 export type SoundName = keyof typeof SOURCES;
@@ -46,6 +49,15 @@ export function play(name: SoundName, volume = 1): void {
   }
 }
 
+/** Çalan bir sesi keser (jenerik müziği gibi uzun sesler için) */
+export function stop(name: SoundName): void {
+  try {
+    players[name]?.pause();
+  } catch {
+    /* yoksay */
+  }
+}
+
 /** Arka planda dönen makine uğultusu */
 export function startAmbience(): void {
   if (muted) return;
@@ -74,7 +86,10 @@ export function isMuted(): boolean {
 
 export function setMuted(m: boolean): void {
   muted = m;
-  if (m) stopAmbience();
+  if (m) {
+    stopAmbience();
+    stop('theme');
+  }
   else startAmbience();
   listeners.forEach((l) => l(m));
 }
