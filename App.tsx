@@ -11,6 +11,9 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { AsyncStorageRepository } from './src/persistence';
 import { GameProvider } from './src/ui/GameContext';
 import { GameShell } from './src/ui/GameShell';
+import { PHONE_MAX_WIDTH, setupMobileWeb } from './src/ui/mobileWeb';
+
+setupMobileWeb();
 
 export default function App() {
   // Kayıt deposu burada seçilir. İleride: new SupabaseRepository(...) vb.
@@ -27,7 +30,11 @@ export default function App() {
     <SafeAreaProvider>
       <GameProvider repo={repo}>
         <StatusBar style="dark" />
-        <GameShell />
+        <View style={{ flex: 1, backgroundColor: '#14151C', alignItems: 'center' }}>
+          <View style={{ flex: 1, width: '100%', maxWidth: PHONE_MAX_WIDTH }}>
+            <GameShell />
+          </View>
+        </View>
       </GameProvider>
     </SafeAreaProvider>
   );

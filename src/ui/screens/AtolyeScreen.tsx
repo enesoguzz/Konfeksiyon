@@ -39,7 +39,7 @@ export function AtolyeScreen() {
   const req = upgradeRequirements(s.facilityLevel);
 
   return (
-    <ScrollView contentContainerStyle={{ padding: space(4) }}>
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space(4) }}>
       <Card icon="building" title={facility.name} right={<Pill text={`Seviye ${s.facilityLevel}`} tone="accent" />}>
         <Muted>{facility.description}</Muted>
         <Row style={{ marginTop: space(3) }}>

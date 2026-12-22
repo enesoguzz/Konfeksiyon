@@ -11,7 +11,7 @@ export function DepoScreen() {
   const stocked = PRODUCTS.filter((p) => (s.stock.good[p.id] ?? 0) > 0 || (s.stock.defect[p.id] ?? 0) > 0);
 
   return (
-    <ScrollView contentContainerStyle={{ padding: space(4) }}>
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space(4) }}>
       <Card icon="roll" title="Hammadde">
         <Muted>Kumaşçı fiyatları kura ve piyasaya göre her gün değişir. Sipariş için gerekeni Sipariş sekmesindeki tek düğme kendisi alır; burası stok yapmak için.</Muted>
         {MATERIALS.filter((m) => !m.siteOnly).map((m) => {

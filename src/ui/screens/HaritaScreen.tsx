@@ -50,7 +50,7 @@ export function HaritaScreen() {
   const openCount = (r: RegionId) => s.sites.filter((x) => SITES.find((d) => d.id === x.defId)?.region === r).length;
 
   return (
-    <ScrollView contentContainerStyle={{ padding: space(4) }}>
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space(4) }}>
       <View style={{ flexDirection: 'row', marginBottom: space(2), borderWidth: 1.5, borderBottomWidth: 4, borderColor: colors.ink, borderRadius: 10, overflow: 'hidden' }}>
         {REGIONS.map((r, i) => {
           const active = r.id === region;

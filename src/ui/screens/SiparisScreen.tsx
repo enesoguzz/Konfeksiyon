@@ -31,7 +31,7 @@ export function SiparisScreen() {
   const done = s.orders.filter((o) => o.status === 'delivered').slice(-5).reverse();
 
   return (
-    <ScrollView contentContainerStyle={{ padding: space(4) }}>
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space(4) }}>
       <SectionTitle icon="clipboard">Gelen teklifler</SectionTitle>
       {offers.length === 0 && <Muted>Şu an teklif yok. Telefon çalar, merak etme.</Muted>}
       {offers.map((o) => (
