@@ -8,9 +8,10 @@ import { colors, fonts, space } from './theme';
 
 /**
  * Açılış, iki perde:
- * 1) Yürüyüş: patronun gözünden. Baş öne eğik, kaldırım ve kendi ayakkabıları
- *    görünür; adım adım dükkânın önüne gelir, durur, başını kaldırır. Tabelada
- *    oyunun adı görünür, tabela yanar, jenerik müziği girer.
+ * 1) Yürüyüş: patronun gözünden. Baş öne eğik, yalnızca kaldırım ve kendi
+ *    ayakkabıları görünür; üstünde stüdyo, oyunun adı ve yükleniyor çubuğu.
+ *    Adım adım dükkânın önüne gelir, durur, başını kaldırır: dükkân karşısına
+ *    çıkar, tabela yanar, jenerik müziği girer.
  * 2) Kepenk: "Kepengi aç" → kepenk gürültüyle kalkar, floresanlar titreyerek
  *    yanar, makineler çalışmaya başlar, çay bardağı şıngırdar.
  *
@@ -83,8 +84,8 @@ export function IntroScreen({ state, onDone }: { state: GameState; onDone: () =>
   const doorH = Math.min(height * 0.42, doorW * 0.5); // sahnenin en-boy oranı
   const facadeW = doorW + space(10);
 
-  // Baş eğikken cephenin tabanı ekranın üst beşte birinde durur; altı kaldırım.
-  const horizonY = Math.round(height * 0.2);
+  // Baş eğikken yalnızca kaldırım görünür: cephenin tabanı ekranın üstünde, görüş dışında kalır.
+  const horizonY = -Math.round(height * 0.1);
   const groundH = height - horizonY;
   const lookShift = Math.max(0, height - streetH - horizonY);
 
@@ -101,21 +102,21 @@ export function IntroScreen({ state, onDone }: { state: GameState; onDone: () =>
     later(lookAt, () => {
       setPhase('look');
       Animated.sequence([
-        Animated.timing(pitch, { toValue: -0.07, duration: 1500, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }),
+        Animated.timing(pitch, { toValue: -0.05, duration: 1800, easing: Easing.inOut(Easing.cubic), useNativeDriver: true }),
         Animated.delay(1500),
         Animated.timing(pitch, { toValue: 0, duration: 800, easing: Easing.inOut(Easing.quad), useNativeDriver: true }),
       ]).start();
     });
     // Tabela görüş alanına girerken müzik başlar, tabela bir iki kırpıp yanar
-    later(lookAt + 850, () => {
+    later(lookAt + 1100, () => {
       play('theme', 0.9);
       setSignLit(true);
     });
-    later(lookAt + 940, () => setSignLit(false));
-    later(lookAt + 1080, () => setSignLit(true));
-    later(lookAt + 1150, () => setSignLit(false));
-    later(lookAt + 1330, () => setSignLit(true));
-    later(lookAt + 3800, arrive);
+    later(lookAt + 1190, () => setSignLit(false));
+    later(lookAt + 1580, () => setSignLit(true));
+    later(lookAt + 1400, () => setSignLit(false));
+    later(lookAt + 1580, () => setSignLit(true));
+    later(lookAt + 4100, arrive);
   };
 
   const arrive = () => {
@@ -233,7 +234,10 @@ export function IntroScreen({ state, onDone }: { state: GameState; onDone: () =>
         s: walk.interpolate({ inputRange: inp, outputRange: off.map((v, i) => 1 - v * 0.09 + lift[i] * 0.05), extrapolate: 'clamp' }),
       };
     };
-    return { scale, bobYv, bobXv, scroll, footL: foot(true), footR: foot(false) };
+    // Yere bakarken görünen jenerik yazısı: yürüyüş bitmeden silinir; çubuk adımlarla dolar
+    const titleO = walk.interpolate({ inputRange: [STEPS - 1.2, STEPS - 0.2], outputRange: [1, 0], extrapolate: 'clamp' });
+    const load = walk.interpolate({ inputRange: [0, STEPS - 1.4], outputRange: [0.02, 1], extrapolate: 'clamp' });
+    return { scale, bobYv, bobXv, scroll, titleO, load, footL: foot(true), footR: foot(false) };
   }, [walk]);
 
   const worldY = pitch.interpolate({ inputRange: [0, 1], outputRange: [0, -lookShift] });
@@ -320,11 +324,25 @@ export function IntroScreen({ state, onDone }: { state: GameState; onDone: () =>
         <Fill source={ART.vignette} style={StyleSheet.absoluteFill} />
       </Animated.View>
 
+      {/* Yere bakarken: stüdyo, oyunun adı, yükleniyor çubuğu */}
+      {walking && (
+        <Animated.View pointerEvents="none" style={[st.titles, { top: height * 0.13, opacity: cam.titleO }]}>
+          <Text style={st.studio}>OGUZ LABS</Text>
+          <Text style={st.studioSub}>sunar</Text>
+          <Text style={st.gameTitle} numberOfLines={1} adjustsFontSizeToFit>
+            KONFEKSİYON
+          </Text>
+          <View style={st.loadTrack}>
+            <Animated.View style={[st.loadFill, { transformOrigin: 'left', transform: [{ scaleX: cam.load }] }]} />
+          </View>
+          <Text style={st.loadText}>Yükleniyor…</Text>
+        </Animated.View>
+      )}
+
       {walking && (
         <View style={st.walkUi} pointerEvents="box-none">
           {phase === 'gate' ? (
-            <Pressable style={st.gate} onPress={startWalk} accessibilityRole="button">
-              <Text style={st.time}>Sabah 07:58 · Merter arka sokak</Text>
+            <Pressable style={[st.gate, { paddingTop: height * 0.3 }]} onPress={startWalk} accessibilityRole="button">
               <View style={st.cta}>
                 <Text style={st.ctaText}>Dükkâna yürü</Text>
               </View>
@@ -613,7 +631,14 @@ const st = StyleSheet.create({
   ground: { position: 'absolute', left: 0, right: 0, backgroundColor: '#8E9099' },
   groundShade: { position: 'absolute', left: 0, right: 0, top: 0, height: 70, opacity: 0.75 },
   walkUi: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 5 },
-  gate: { flex: 1, alignItems: 'center', justifyContent: 'center', gap: space(2), backgroundColor: 'rgba(20,21,28,0.45)' },
+  gate: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(20,21,28,0.3)' },
+  titles: { position: 'absolute', left: 0, right: 0, alignItems: 'center', paddingHorizontal: space(6), zIndex: 4 },
+  studio: { color: '#FFFFFF', fontFamily: fonts.semi, fontSize: 15, letterSpacing: 6, textShadowColor: 'rgba(0,0,0,0.75)', textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 } },
+  studioSub: { color: '#E4E6EE', fontFamily: fonts.body, fontSize: 13, marginTop: 2, textShadowColor: 'rgba(0,0,0,0.75)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },
+  gameTitle: { color: '#FFFFFF', fontFamily: fonts.title, fontSize: 62, lineHeight: 68, letterSpacing: 3, marginTop: space(3), textShadowColor: 'rgba(0,0,0,0.8)', textShadowRadius: 14, textShadowOffset: { width: 0, height: 3 } },
+  loadTrack: { width: 180, height: 4, borderRadius: 2, backgroundColor: 'rgba(255,255,255,0.28)', marginTop: space(5), overflow: 'hidden' },
+  loadFill: { width: '100%', height: '100%', backgroundColor: '#FFC21A' },
+  loadText: { color: '#E4E6EE', fontFamily: fonts.body, fontSize: 12, marginTop: space(2), letterSpacing: 1, textShadowColor: 'rgba(0,0,0,0.75)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },
   walkSkip: { position: 'absolute', right: space(5), bottom: space(8), backgroundColor: 'rgba(20,21,28,0.55)', paddingVertical: space(1.5), paddingHorizontal: space(4), borderRadius: 16 },
   walkSkipText: { color: '#FFFFFF', fontSize: 13, fontFamily: fonts.semi },
   neighbor: { position: 'absolute', bottom: 0, borderLeftWidth: 1, borderRightWidth: 1, borderColor: 'rgba(0,0,0,0.35)', overflow: 'hidden' },
