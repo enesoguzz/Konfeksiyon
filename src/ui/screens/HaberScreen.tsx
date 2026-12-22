@@ -45,6 +45,7 @@ export function HaberScreen() {
   const s = useGameState();
   return (
     <FlatList
+      showsVerticalScrollIndicator={false}
       contentContainerStyle={{ padding: space(4) }}
       data={s.log}
       keyExtractor={(_, i) => String(i)}

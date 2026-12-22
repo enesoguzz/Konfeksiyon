@@ -10,7 +10,7 @@ export function EkipScreen() {
   const { dispatch } = useGame();
 
   return (
-    <ScrollView contentContainerStyle={{ padding: space(4) }}>
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space(4) }}>
       <Card icon="people" title={`Ekip (${s.workers.length}/${facilityByLevel(s.facilityLevel).maxWorkers})`}>
         <Muted>
           Moral, maaşın piyasaya göre yerine bağlıdır: enflasyon ve artan beceri beklentiyi yükseltir, zam yapmazsan usta küser ve gider. Moral hem hızı hem defoyu etkiler.

@@ -14,6 +14,7 @@ import { EkipScreen } from './screens/EkipScreen';
 import { FinansScreen } from './screens/FinansScreen';
 import { HaberScreen } from './screens/HaberScreen';
 import { HaritaScreen } from './screens/HaritaScreen';
+import { ProfilScreen } from './screens/ProfilScreen';
 import { SiparisScreen } from './screens/SiparisScreen';
 import { isMuted, onMutedChange, setMuted } from './sound';
 import { colors, fonts, space } from './theme';
@@ -26,6 +27,7 @@ const TABS: { id: string; label: string; icon: IconName; C: React.ComponentType 
   { id: 'ekip', label: 'Ekip', icon: 'people', C: EkipScreen },
   { id: 'finans', label: 'Finans', icon: 'cheque', C: FinansScreen },
   { id: 'haber', label: 'Defter', icon: 'news', C: HaberScreen },
+  { id: 'profil', label: 'Profil', icon: 'person', C: ProfilScreen },
 ];
 
 export function GameShell() {
@@ -67,7 +69,6 @@ function Loaded() {
   const { nextDay } = useGame();
   const [tab, setTab] = useState('atolye');
   const [sceneOpen, setSceneOpen] = useState(true);
-  const [menuOpen, setMenuOpen] = useState(false);
   const readyOrders = s.orders.filter((o) => o.status === 'accepted' && readyForOrder(s, o.id) >= Math.ceil(o.quantity * 0.97)).length;
   const goal = nextGoal(s);
   const Active = TABS.find((t) => t.id === tab)!.C;
@@ -79,11 +80,11 @@ function Loaded() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top', 'bottom']}>
       <View style={st.topbar}>
         <Row style={{ justifyContent: 'space-between' }}>
-          <Pressable style={{ flex: 1 }} onPress={() => setMenuOpen(true)} accessibilityLabel="Menü">
+          <Pressable style={{ flex: 1 }} onPress={() => setTab('profil')} accessibilityLabel="Profil ve ayarlar">
             <Text style={st.company} numberOfLines={1}>
               {s.companyName}
             </Text>
-            <Text style={st.date}>{dateLabel(s.day)} · menü</Text>
+            <Text style={st.date}>{dateLabel(s.day)}</Text>
           </Pressable>
           <Row>
             <Button small label="Ertesi gün" onPress={() => nextDay(1)} />
@@ -118,9 +119,9 @@ function Loaded() {
         </Pressable>
       )}
 
-      {/* Harita sekmesinde yer haritaya kalsın diye atölye şeridi gizlenir */}
-      {tab !== 'harita' && sceneOpen && <WorkshopScene state={s} closeUp />}
-      {tab !== 'harita' && (
+      {/* Harita ve profil sekmelerinde yer içeriğe kalsın diye atölye şeridi gizlenir */}
+      {tab !== 'harita' && tab !== 'profil' && sceneOpen && <WorkshopScene state={s} closeUp />}
+      {tab !== 'harita' && tab !== 'profil' && (
         <Pressable onPress={() => setSceneOpen((v) => !v)} style={st.sceneToggle}>
           <Text style={st.sceneToggleText}>{sceneOpen ? 'Atölye görünümünü gizle' : 'Atölyeyi göster'}</Text>
         </Pressable>
@@ -154,7 +155,6 @@ function Loaded() {
       <EventModal />
       <GameOverModal />
       <WinModal />
-      <MenuModal visible={menuOpen} onClose={() => setMenuOpen(false)} />
       <Toast />
     </SafeAreaView>
   );
@@ -242,48 +242,6 @@ function WinModal() {
   );
 }
 
-function MenuModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const s = useGameState();
-  const { restart, dispatch } = useGame();
-  const [confirm, setConfirm] = useState(false);
-  useEffect(() => {
-    if (!visible) setConfirm(false);
-  }, [visible]);
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={st.backdrop}>
-        <View style={st.sheet}>
-          <View style={st.tape} />
-          <Text style={st.evKicker}>{dateLabel(s.day)}</Text>
-          <Text style={st.evTitle}>{s.companyName}</Text>
-          <Muted>
-            {s.stats.ordersDelivered} sipariş teslim edildi · {s.goalsDone.length}/{GOALS.length} hedef tamam. Oyun her değişiklikte kendiliğinden kaydedilir.
-          </Muted>
-          <View style={{ gap: space(2), marginTop: space(4) }}>
-            <Button label="Oyuna dön" onPress={onClose} />
-            {s.tutorial.dismissed ? null : <Button kind="ghost" label="Rehberi kapat" onPress={() => dispatch({ type: 'dismissTutorial' })} />}
-            {confirm ? (
-              <>
-                <Text style={{ color: colors.bad, fontFamily: fonts.medium, fontSize: 14 }}>Bu atölye kapanacak ve yeni firma kurulunca kaydın silinecek. Emin misin?</Text>
-                <Button
-                  kind="bad"
-                  label="Evet, yeni oyun başlat"
-                  onPress={() => {
-                    onClose();
-                    restart();
-                  }}
-                />
-              </>
-            ) : (
-              <Button kind="bad" label="Yeni oyun" onPress={() => setConfirm(true)} />
-            )}
-          </View>
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
 function GameOverModal() {
   const s = useGameState();
   const { restart } = useGame();
@@ -328,9 +286,9 @@ const st = StyleSheet.create({
   date: { fontSize: 12.5, color: '#CFF3EF', fontFamily: fonts.medium },
   tabbar: { flexDirection: 'row', borderTopWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.card },
   tab: { flex: 1, alignItems: 'center', paddingTop: space(1.5), paddingBottom: space(1.5) },
-  tabIcon: { paddingHorizontal: 9, paddingVertical: 2, borderRadius: 12, borderWidth: 1.5, borderColor: 'transparent' },
+  tabIcon: { paddingHorizontal: 7, paddingVertical: 2, borderRadius: 12, borderWidth: 1.5, borderColor: 'transparent' },
   tabIconActive: { backgroundColor: colors.accent, borderColor: colors.ink },
-  tabLabel: { fontSize: 11.5, color: '#6B7080', marginTop: 1, fontFamily: fonts.medium },
+  tabLabel: { fontSize: 11, color: '#6B7080', marginTop: 1, fontFamily: fonts.medium },
   badge: { position: 'absolute', top: 2, right: 2, backgroundColor: colors.bad, borderRadius: 9, minWidth: 18, paddingHorizontal: 4, alignItems: 'center', borderWidth: 1.5, borderColor: colors.ink },
   badgeText: { color: '#fff', fontSize: 11, fontFamily: fonts.semi },
   backdrop: { flex: 1, backgroundColor: 'rgba(16,18,28,0.68)', justifyContent: 'center', padding: space(5) },

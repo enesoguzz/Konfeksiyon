@@ -21,7 +21,8 @@ export type IconName =
   | 'chart'
   | 'star'
   | 'map'
-  | 'store';
+  | 'store'
+  | 'person';
 
 export function Icon({ name, size = 22, color = '#1C1D1A', strokeWidth = 1.8 }: { name: IconName; size?: number; color?: string; strokeWidth?: number }) {
   const p = { stroke: color, strokeWidth, fill: 'none', strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const };
@@ -37,6 +38,13 @@ export function Icon({ name, size = 22, color = '#1C1D1A', strokeWidth = 1.8 }: 
                 <Path d="M5 9V6h14v3" {...p} />
                 <Path d="M17 16v2" {...p} />
                 <Circle cx={8} cy={7.5} r={0.6} fill={color} />
+              </>
+            );
+          case 'person':
+            return (
+              <>
+                <Circle cx={12} cy={8} r={3.6} {...p} />
+                <Path d="M4.5 20.5c.8-4.2 3.8-6.3 7.5-6.3s6.700 2.100 7.500 6.300" {...p} />
               </>
             );
           case 'clipboard':

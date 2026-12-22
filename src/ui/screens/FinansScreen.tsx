@@ -55,7 +55,7 @@ export function FinansScreen() {
   const taxIn = TAX_PERIOD_DAYS - (s.day % TAX_PERIOD_DAYS);
 
   return (
-    <ScrollView contentContainerStyle={{ padding: space(4) }}>
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space(4) }}>
       <Card icon="chart" title="Gelir – gider (başlangıçtan beri)">
         {Object.entries(s.stats.ledger)
           .sort((a, b) => b[1] - a[1])
