@@ -348,7 +348,7 @@ export function IntroScreen({ state, onDone }: { state: GameState; onDone: () =>
         <Animated.View pointerEvents="none" style={[st.titles, { top: height * 0.13, opacity: cam.titleO }]}>
           <Text style={st.studio}>OGUZ LABS</Text>
           <Text style={st.studioSub}>sunar</Text>
-          <Text style={st.gameTitle} numberOfLines={1} adjustsFontSizeToFit>
+          <Text style={[st.gameTitle, width < 420 && { fontSize: width * 0.145, lineHeight: width * 0.16 }]} numberOfLines={1}>
             KONFEKSİYON
           </Text>
           <View style={st.loadTrack}>
