@@ -199,12 +199,12 @@ function hopscotch() {
     </g>`);
 }
 
-function shoe() {
+function shoe(mirror = false) {
   const W = 330, H = 900; // 110×300 birim, 3 kat
   const upper = 'M52 10 C80 10 92 44 90 92 C89 128 86 152 82 176 L24 176 C18 150 14 124 14 92 C14 44 26 10 52 10 Z';
   const sole = 'M52 5 C85 5 97 43 95 92 C94 130 91 154 86 180 L20 180 C13 152 9 126 9 92 C9 43 21 5 52 5 Z';
   const cuff = 'M8 152 C30 141 80 141 100 152 L110 300 L-2 300 Z';
-  return svg(W, H, `<g transform="scale(3)">
+  return svg(W, H, `<g transform="${mirror ? 'translate(330 0) scale(-3 3)' : 'scale(3)'}">
     <defs>
       <filter id="b4"><feGaussianBlur stdDeviation="4"/></filter><filter id="b2"><feGaussianBlur stdDeviation="2"/></filter><filter id="b1"><feGaussianBlur stdDeviation=".9"/></filter>
       <linearGradient id="lea" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8a5a35"/><stop offset=".35" stop-color="#7a4a28"/><stop offset="1" stop-color="#3f2413"/></linearGradient>
@@ -254,7 +254,7 @@ function shoe() {
 const JOBS = [
   ['pavers.jpg', pavers()], ['grain.png', grain()], ['lamella.png', lamella()], ['shade.png', shade()], ['vignette.png', vignette()],
   ['sky.png', sky()], ['cloud.png', cloud()], ['sun.png', sun()], ['glow.png', glow()],
-  ['manhole.png', manhole()], ['grate.png', grate()], ['mat.png', mat()], ['cone.png', cone()], ['hopscotch.png', hopscotch()], ['shoe.png', shoe()],
+  ['manhole.png', manhole()], ['grate.png', grate()], ['mat.png', mat()], ['cone.png', cone()], ['hopscotch.png', hopscotch()], ['shoe.png', shoe()], ['shoe-right.png', shoe(true)],
   ['scrap-red.png', scrap('#c8452e', 0)], ['scrap-yellow.png', scrap('#e0ab2a', 1)], ['scrap-blue.png', scrap('#3a63b0', 2)],
   ['scrap-pink.png', scrap('#d0668d', 1)], ['scrap-green.png', scrap('#2f8a6e', 0)], ['scrap-white.png', scrap('#e9e6dd', 2)],
 ];

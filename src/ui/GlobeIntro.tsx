@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import { play } from './sound';
 import { colors, fonts, space } from './theme';
 
@@ -9,19 +9,26 @@ import { colors, fonts, space } from './theme';
  *
  * Görseller scripts/render-globe.py ile üretilir (NASA Blue Marble + Natural
  * Earth kıyıları, ikisi de kamu malı). Dönüş, önceden çizilmiş karelerden
- * oynatılır; yakınlaşma, hepsi Merter merkezli ve her biri bir öncekinin dört
- * kat yakını olan beş harita katının sırayla büyütülüp birbirine karışmasıdır.
+ * oynatılır; yakınlaşma, hepsi Merter merkezli ve her biri bir öncekinin iki
+ * kat yakını olan on bir harita katının sırayla büyütülüp birbirine karışmasıdır.
+ * Katlar sık olduğu için hiçbir görüntü ~2,5 kattan fazla büyütülmez, pikselleşmez.
  */
 const ART = {
   stars: require('../../assets/intro/globe/stars.jpg'),
   spin: require('../../assets/intro/globe/spin.jpg'),
   globe: require('../../assets/intro/globe/globe.jpg'),
   levels: [
-    require('../../assets/intro/globe/zoom1.jpg'),
-    require('../../assets/intro/globe/zoom2.jpg'),
-    require('../../assets/intro/globe/zoom3.jpg'),
-    require('../../assets/intro/globe/zoom4.jpg'),
-    require('../../assets/intro/globe/zoom5.jpg'),
+    require('../../assets/intro/globe/zoom01.jpg'),
+    require('../../assets/intro/globe/zoom02.jpg'),
+    require('../../assets/intro/globe/zoom03.jpg'),
+    require('../../assets/intro/globe/zoom04.jpg'),
+    require('../../assets/intro/globe/zoom05.jpg'),
+    require('../../assets/intro/globe/zoom06.jpg'),
+    require('../../assets/intro/globe/zoom07.jpg'),
+    require('../../assets/intro/globe/zoom08.jpg'),
+    require('../../assets/intro/globe/zoom09.jpg'),
+    require('../../assets/intro/globe/zoom10.jpg'),
+    require('../../assets/intro/globe/zoom11.jpg'),
   ],
 } as const;
 
@@ -30,12 +37,12 @@ const FRAMES = 36;
 const COLS = 6;
 const GLOBE_FILL = 0.84;
 const EARTH_KM = 12742;
-const LEVEL_KM = [4000, 1000, 250, 62.5, 15.625];
+const LEVEL_KM = Array.from({ length: 11 }, (_, k) => 16000 / Math.pow(2, k));
 
 const SPIN_MS = 1900;
 const HOLD_MS = 280;
-const ZOOM_MS = 2300;
-const FADE = 0.35; // katlar arası karışma süresi (yakınlaşma biriminde)
+const ZOOM_MS = 2600;
+const FADE = 0.4; // katlar arası karışma süresi (yakınlaşma biriminde; 1 birim = iki kat yakın)
 
 export function GlobeIntro({ active, onDone }: { active: boolean; onDone: () => void }) {
   const { width, height } = useWindowDimensions();
@@ -73,17 +80,17 @@ export function GlobeIntro({ active, onDone }: { active: boolean; onDone: () => 
     // Kat k, ekranı örtecek kadar büyüdüğü anda (z = start) belirmeye başlar
     const levels = LEVEL_KM.map((km) => {
       const c = km / kmPerPx / base; // z = 0'daki ölçek
-      return { c, start: Math.log(1 / c) / Math.log(4) };
+      return { c, start: Math.max(0, Math.log2(1 / c)) };
     });
-    const zEnd = levels[levels.length - 1].start + 1;
+    const zEnd = levels[levels.length - 1].start + 2;
     const zs: number[] = [];
     for (let z = 0; z <= zEnd + 0.001; z += 0.125) zs.push(z);
-    const scaleOf = (c: number) => zoom.interpolate({ inputRange: zs, outputRange: zs.map((z) => c * Math.pow(4, z)), extrapolate: 'clamp' });
+    const scaleOf = (c: number) => zoom.interpolate({ inputRange: zs, outputRange: zs.map((z) => c * Math.pow(2, z)), extrapolate: 'clamp' });
     const layers = levels.map((l, i) => {
       const next = levels[i + 1];
       const inputRange = next ? [l.start, l.start + FADE, next.start + FADE, next.start + FADE + 0.05] : [l.start, l.start + FADE];
       const outputRange = next ? [0, 1, 1, 0] : [0, 1];
-      return { scale: scaleOf(l.c), opacity: zoom.interpolate({ inputRange, outputRange, extrapolate: 'clamp' }) };
+      return { start: l.start, scale: scaleOf(l.c), opacity: zoom.interpolate({ inputRange, outputRange, extrapolate: 'clamp' }) };
     });
     const first = levels[0].start;
     const last = levels[levels.length - 1].start;
@@ -93,10 +100,21 @@ export function GlobeIntro({ active, onDone }: { active: boolean; onDone: () => 
       globeScale: scaleOf(1),
       globeOpacity: zoom.interpolate({ inputRange: [first + FADE, first + FADE + 0.05], outputRange: [1, 0], extrapolate: 'clamp' }),
       starsOpacity: zoom.interpolate({ inputRange: [0, first], outputRange: [1, 0], extrapolate: 'clamp' }),
-      label: zoom.interpolate({ inputRange: [last + 0.1, last + 0.4], outputRange: [0, 1], extrapolate: 'clamp' }),
-      black: zoom.interpolate({ inputRange: [zEnd - 0.55, zEnd], outputRange: [0, 1], extrapolate: 'clamp' }),
+      label: zoom.interpolate({ inputRange: [last + 0.3, last + 0.9], outputRange: [0, 1], extrapolate: 'clamp' }),
+      black: zoom.interpolate({ inputRange: [zEnd - 1, zEnd], outputRange: [0, 1], extrapolate: 'clamp' }),
     };
   }, [zoom, kmPerPx, base]);
+
+  // Telefonda belleği korumak için yalnızca o an görünen katın çevresi yüklü tutulur
+  const [near, setNear] = useState(0);
+  useEffect(() => {
+    const id = zoom.addListener(({ value }) => {
+      const k = view.layers.filter((l) => l.start <= value).length;
+      setNear((prev) => (prev === k ? prev : k));
+    });
+    return () => zoom.removeListener(id);
+  }, [zoom, view]);
+  const mounted = (i: number) => Platform.OS === 'web' || (i >= near - 2 && i <= near + 2);
 
   useEffect(() => {
     if (!active || !ready) return;
@@ -146,13 +164,15 @@ export function GlobeIntro({ active, onDone }: { active: boolean; onDone: () => 
       </Animated.View>
 
       {/* Harita katları: uzaktan yakına */}
-      {view.layers.map((l, i) => (
+      {view.layers.map((l, i) =>
+        !mounted(i) ? null : (
         <Animated.Image
           key={i}
           source={ART.levels[i]}
           style={[st.level, { width: base, height: base, left: (width - base) / 2, top: (height - base) / 2, opacity: l.opacity, transform: [{ scale: l.scale }] }]}
         />
-      ))}
+        ),
+      )}
 
       <Animated.View pointerEvents="none" style={[st.label, { opacity: view.label }]}>
         <View style={st.pin} />

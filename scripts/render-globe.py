@@ -6,7 +6,7 @@ Kaynaklar (ikisi de kamu malı, depoya alınmaz; npm'den indirilir):
 
 Çalıştır:  pip install numpy scipy pillow
            python3 scripts/render-globe.py earth-blue-marble.jpg land-10m.json
-Çıktı:     assets/intro/globe/{spin,globe,zoom1..5,stars}.jpg
+Çıktı:     assets/intro/globe/{spin,globe,zoom01..11,stars}.jpg
 
 Hepsi Merter merkezli ortografik izdüşümdür. Küre uydu görüntüsünden gelir;
 yakın katlarda görüntü çözünürlüğü yetmediği için kıyı çizgisi vektör veriden
@@ -19,16 +19,18 @@ import sys
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter
 from scipy.ndimage import gaussian_filter
+from scipy.spatial import cKDTree
 
 OUT = os.path.join(os.path.dirname(__file__), '..', 'assets', 'intro', 'globe')
 LAT0, LON0 = 41.007, 28.896  # Merter
 R_KM = 6371.0
 SPIN_FRAMES, SPIN_COLS, SPIN_PX = 36, 6, 320
 SPIN_DEG = 220
-GLOBE_PX = 800
+GLOBE_PX = 1024
 GLOBE_FILL = 0.84  # kürenin kareye oranı (kalan pay atmosfer ışıması)
-LEVEL_PX = 1024
-LEVEL_KM = [4000 / 4 ** k for k in range(5)]  # zoom1..5 görüntülerinin kapsadığı genişlik
+LEVEL_PX = 1280
+# Her kat bir öncekinin iki kat yakını: büyütme hiçbir katta ~2,5 katı geçmez, görüntü pikselleşmez
+LEVEL_KM = [16000 / 2 ** k for k in range(11)]  # zoom01..11 görüntülerinin kapsadığı genişlik (km)
 rng = np.random.default_rng(3)
 
 
@@ -56,14 +58,26 @@ def inverse(x, y, lon0_deg):
     return lat, lon, z
 
 
+def sunlight(x, y, z):
+    """Güneş sol üstten: gündüz yüzü aydınlık, kenara doğru kararma."""
+    return np.clip(0.52 * z - 0.33 * x + 0.36 * y + 0.38, 0.06, 1.25)
+
+
+def relief(px, strength):
+    """Üretilmiş arazi kabartması: gürültü alanının sol üstten aydınlatılmış eğimi (çarpan, ~1 çevresinde)."""
+    hgt = noise(px, 96, 6)
+    dx = np.roll(hgt, -1, 1) - np.roll(hgt, 1, 1)
+    dy = np.roll(hgt, -1, 0) - np.roll(hgt, 1, 0)
+    return 1 + np.clip((dx + dy) * 26, -1, 1) * strength
+
+
 def globe(tex, px, lon0_deg):
     c = (np.arange(px) + 0.5 - px / 2) / (px / 2 * GLOBE_FILL)
     x, y = np.meshgrid(c, -c)
     r2 = x * x + y * y
     lat, lon, z = inverse(x, y, lon0_deg)
     img = sample(tex, lat, lon)
-    # Güneş sol üstten: gündüz yüzü aydınlık, kenara doğru kararma
-    light = np.clip(0.52 * z - 0.33 * x + 0.36 * y + 0.38, 0.06, 1.25)[..., None]
+    light = sunlight(x, y, z)[..., None]
     img = img * light + np.array([40, 70, 120]) * (1 - z[..., None]) ** 3 * 0.9
     inside = r2 <= 1
     out = np.zeros((px, px, 3))
@@ -164,50 +178,46 @@ def roads(px, km):
     return np.asarray(im.resize((px, px), Image.LANCZOS), dtype=float) / 255
 
 
+CITY = None
+
+
 def city(px, km):
-    """Üretilmiş şehir dokusu: her mahallenin kendi yönünde sokak ızgarası, ada ada çatı renkleri, parklar."""
+    """Üretilmiş şehir dokusu: her mahallenin kendi yönünde sokak ızgarası, ada ada çatı renkleri, parklar.
+    Mahalleler km cinsinden sabittir; farklı katlarda aynı yerde aynı sokaklar çıkar."""
+    global CITY
+    if CITY is None:
+        r = np.random.default_rng(21)
+        n = 1500
+        CITY = dict(tree=cKDTree(r.uniform(-22, 22, (n, 2))), ang=r.uniform(0, np.pi, n), bu=r.uniform(0.09, 0.15, n), bv=r.uniform(0.06, 0.1, n), park=r.random(n) < 0.09)
     c = (np.arange(px) + 0.5 - px / 2) / px * km
-    x, y = np.meshgrid(c.astype(np.float32), -c.astype(np.float32))
-    n = 240
-    sx, sy = rng.uniform(-km * 0.6, km * 0.6, n), rng.uniform(-km * 0.6, km * 0.6, n)
-    ang = rng.uniform(0, np.pi, n)
-    best = np.full((px, px), 1e9, np.float32)
-    second = np.full((px, px), 1e9, np.float32)
-    idx = np.zeros((px, px), np.int32)
-    for i in range(n):
-        d = (x - sx[i]) ** 2 + (y - sy[i]) ** 2
-        closer = d < best
-        second = np.where(closer, best, np.minimum(second, d))
-        idx = np.where(closer, i, idx)
-        best = np.where(closer, d, best)
-    ca, sa = np.cos(ang)[idx], np.sin(ang)[idx]
+    x, y = np.meshgrid(c, -c)
+    dist, idx2 = CITY['tree'].query(np.stack([x.ravel(), y.ravel()], 1), k=2)
+    idx = idx2[:, 0].reshape(px, px)
+    edge = (dist[:, 1] - dist[:, 0]).reshape(px, px)
+    ca, sa = np.cos(CITY['ang'])[idx], np.sin(CITY['ang'])[idx]
     u, v = x * ca + y * sa, -x * sa + y * ca
-    bu, bv = rng.uniform(0.09, 0.15, n)[idx], rng.uniform(0.06, 0.1, n)[idx]  # ada boyutu (km)
-    street_w = max(0.014, 1.3 * km / px)
-    fu, fv = np.mod(u, bu), np.mod(v, bv)
-    street = ((fu < street_w) | (fv < street_w)).astype(np.float32)
-    # Mahalle sınırları cadde olur
-    avenue = (np.sqrt(second) - np.sqrt(best) < 0.03).astype(np.float32)
-    # Ada başına çatı rengi
+    bu, bv = CITY['bu'][idx], CITY['bv'][idx]
+    street_w = max(0.014, 1.2 * km / px)
+    street = ((np.mod(u, bu) < street_w) | (np.mod(v, bv) < street_w)).astype(float)
+    avenue = (edge < max(0.03, 1.6 * km / px)).astype(float)  # mahalle sınırları cadde olur
     h = (np.floor(u / bu).astype(np.int64) * 73856093) ^ (np.floor(v / bv).astype(np.int64) * 19349663) ^ (idx.astype(np.int64) * 83492791)
     palette = np.array([[172, 118, 96], [196, 186, 166], [154, 154, 152], [118, 120, 126], [184, 150, 122], [208, 204, 196], [140, 126, 112]], dtype=float)
     rgb = palette[np.mod(h, len(palette))] * (0.82 + 0.3 * (np.mod(h >> 5, 97) / 97.0))[..., None]
-    # Parklar: bazı mahalleler ve dağınık yeşil lekeler
-    park = (rng.random(n) < 0.08)[idx] | (noise(px, max(8, int(1.2 / km * px)), 2) > 0.7)
+    park = CITY['park'][idx]
     green = np.array([78, 104, 62]) * (0.8 + 0.4 * noise(px, 10, 2))[..., None]
     rgb = np.where(park[..., None], green, rgb)
     asphalt = np.clip(street * (~park) + avenue, 0, 1)[..., None]
     rgb = rgb * (1 - asphalt * 0.78) + np.array([74, 74, 78]) * asphalt * 0.78
-    rgb = gaussian_filter(rgb, (0.55, 0.55, 0))
-    return rgb
+    return gaussian_filter(rgb, (0.55, 0.55, 0))
 
 
 def level(tex, polys, k, km):
     px = LEVEL_PX
     c = (np.arange(px) + 0.5 - px / 2) / px * km / R_KM
     x, y = np.meshgrid(c, -c)
-    lat, lon, _ = inverse(x, y, LON0)
+    lat, lon, z = inverse(x, y, LON0)
     base = sample(tex, lat, lon)
+    on_globe = np.clip((1 - np.sqrt(x * x + y * y)) * R_KM / km * px + 0.5, 0, 1)[..., None]
     mask = land_mask(polys, km, px)
     # Uydu görüntüsünün bir pikseli bu katta kaç piksel ediyor
     texel = (40075 / tex.shape[1]) / (km / px)
@@ -227,7 +237,8 @@ def level(tex, polys, k, km):
         sea = spread(outer, (14, 34, 66))
         sea = sea * 0.55 + np.array([12, 40, 78]) * 0.45
         # Kara: ince arazi dokusu; kıyıya yakın sığ su açık
-        land = land * (0.82 + 0.36 * noise(px, 48, 4))[..., None]
+        land = land * (0.86 + 0.28 * noise(px, 40, 4))[..., None] * relief(px, min(0.5, 0.12 * texel ** 0.5))[..., None]
+        sea = sea * (0.96 + 0.08 * noise(px, 12, 3))[..., None]
         shallow = np.clip(blur(mask, max(3, 0.8 / km * px)) * 2.2, 0, 1)[..., None]
         sea = sea * (1 - shallow * 0.45) + np.array([44, 96, 122]) * shallow * 0.45
         m = mask[..., None]
@@ -235,16 +246,18 @@ def level(tex, polys, k, km):
         if km <= 70:
             # İstanbul: merkezden uzaklaştıkça seyrelen yapılaşma
             d_km = np.sqrt(x * x + y * y) * R_KM
-            urban = np.clip(1.25 - d_km / 22, 0, 1) * np.clip(0.55 + noise(px, max(8, int(6 / km * px)), 3), 0, 1)
+            urban = np.clip(1.25 - d_km / 22, 0, 1)
+            if km > 40:
+                urban = urban * np.clip(0.55 + noise(px, max(8, int(6 / km * px)), 3), 0, 1)
             urban = (np.clip(urban, 0, 1) * mask)[..., None]
             grey = np.array([156, 150, 142]) * (0.8 + 0.4 * noise(px, 6, 2))[..., None]
             out = out * (1 - urban * 0.85) + grey * urban * 0.85
-            if km <= 20:
+            if km <= 40:
                 out = out * (1 - urban) + city(px, km) * urban
-            mr = (roads(px, km) * mask * (0.9 if km <= 20 else 0.6))[..., None]
+            mr = (roads(px, km) * mask * (0.9 if km <= 40 else 0.6))[..., None]
             out = out * (1 - mr) + np.array([206, 200, 188]) * mr
-    # Hafif kenar kararması: katlar üst üste binerken geçiş yumuşar
-    out = out * (1 - 0.18 * np.clip((x * x + y * y) / (c.max() ** 2) - 0.5, 0, 1))[..., None]
+    # Küreyle aynı ışık; kürenin dışı uzay
+    out = out * sunlight(x, y, z)[..., None] * on_globe
     return np.clip(out, 0, 255).astype(np.uint8)
 
 
@@ -274,7 +287,7 @@ def main():
     save(sheet, 'spin.jpg', 80)
     save(globe(tex, GLOBE_PX, LON0), 'globe.jpg', 88)
     for k, km in enumerate(LEVEL_KM):
-        save(level(tex, polys, k, km), f'zoom{k + 1}.jpg')
+        save(level(tex, polys, k, km), f'zoom{k + 1:02d}.jpg', 84)
     save(stars(), 'stars.jpg', 85)
     print('küre görselleri yazıldı:', OUT)
 

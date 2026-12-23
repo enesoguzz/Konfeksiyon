@@ -42,6 +42,7 @@ const ART = {
   cone: require('../../assets/intro/cone.png'),
   hopscotch: require('../../assets/intro/hopscotch.png'),
   shoe: require('../../assets/intro/shoe.png'),
+  shoeRight: require('../../assets/intro/shoe-right.png'),
   scrapRed: require('../../assets/intro/scrap-red.png'),
   scrapYellow: require('../../assets/intro/scrap-yellow.png'),
   scrapBlue: require('../../assets/intro/scrap-blue.png'),
@@ -239,7 +240,7 @@ export function IntroScreen({ state, onDone }: { state: GameState; onDone: () =>
       off.push(0);
       lift.push(0);
       return {
-        y: walk.interpolate({ inputRange: inp, outputRange: off.map((v) => -v * 44), extrapolate: 'clamp' }),
+        y: walk.interpolate({ inputRange: inp, outputRange: off.map((v) => -v * 40), extrapolate: 'clamp' }),
         // Öndeki ayak uzakta, küçük; havadaki ayak göze yakın, biraz büyük
         s: walk.interpolate({ inputRange: inp, outputRange: off.map((v, i) => 1 - v * 0.09 + lift[i] * 0.05), extrapolate: 'clamp' }),
       };
@@ -514,8 +515,9 @@ function Shoe({
   const gap = w * 0.16;
   const left = side === 'left' ? width / 2 - gap - w : width / 2 + gap;
   return (
-    <Animated.View style={{ position: 'absolute', left, bottom: 40 - h * 0.42, width: w, height: h, transform: [{ translateY: y }, { scale }] }}>
-      <Image source={ART.shoe} style={{ width: w, height: h, transform: [{ scaleX: side === 'right' ? -1 : 1 }] }} />
+    // Ayakkabılar ekranın alt kenarına yaslanmaz: tarayıcı çubuğu ya da ana ekran çizgisi geride kalan ayağı örtmesin
+    <Animated.View style={{ position: 'absolute', left, bottom: 40 - h * 0.2, width: w, height: h, transform: [{ translateY: y }, { scale }] }}>
+      <Image source={side === 'right' ? ART.shoeRight : ART.shoe} style={{ width: w, height: h }} />
     </Animated.View>
   );
 }
