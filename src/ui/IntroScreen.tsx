@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native';
+import { Animated, Easing, Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent, type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native';
 import type { GameState } from '../engine';
 import Svg, { Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
 import { GlobeIntro } from './GlobeIntro';
@@ -71,7 +71,15 @@ function needsTap(): boolean {
 }
 
 export function IntroScreen({ state, onDone }: { state: GameState; onDone: () => void }) {
-  const { width, height } = useWindowDimensions();
+  // Sahne, pencereye değil içinde durduğu kutuya göre dizilir: uygulama geniş
+  // ekranda telefon genişliğinde bir sütuna sığdırılınca pencere ölçüsü yanıltır.
+  const win = useWindowDimensions();
+  const [box, setBox] = useState<{ width: number; height: number } | null>(null);
+  const { width, height } = box ?? win;
+  const onBox = (e: LayoutChangeEvent) => {
+    const { width: w, height: h } = e.nativeEvent.layout;
+    if (w > 0 && h > 0 && (!box || Math.abs(box.width - w) > 0.5 || Math.abs(box.height - h) > 0.5)) setBox({ width: w, height: h });
+  };
   const [phase, setPhase] = useState<Phase>(() => (needsTap() ? 'gate' : 'globe'));
   const [lights, setLights] = useState(0);
   const [signLit, setSignLit] = useState(false);
@@ -257,7 +265,7 @@ export function IntroScreen({ state, onDone }: { state: GameState; onDone: () =>
   const lamellae = Array.from({ length: Math.ceil(doorH / LAMELLA) + 1 });
 
   return (
-    <View style={st.root}>
+    <View style={st.root} onLayout={onBox}>
       {/* Dünya: gökyüzü + cephe. Baş eğikken yukarı kayar, yürürken büyür. */}
       <Animated.View
         style={[

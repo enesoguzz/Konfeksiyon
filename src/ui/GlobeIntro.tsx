@@ -1,5 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { Animated, Easing, Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
+import { Animated, Easing, Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type LayoutChangeEvent } from 'react-native';
 import { play } from './sound';
 import { colors, fonts, space } from './theme';
 
@@ -48,7 +48,15 @@ const BLACK_MS = 550;
 const FADE = 0.4; // katlar arası karışma süresi (yakınlaşma biriminde; 1 birim = iki kat yakın)
 
 export function GlobeIntro({ active, onDone }: { active: boolean; onDone: () => void }) {
-  const { width, height } = useWindowDimensions();
+  // Sahne, pencereye değil içinde durduğu kutuya göre dizilir: uygulama geniş
+  // ekranda telefon genişliğinde bir sütuna sığdırılınca pencere ölçüsü yanıltır.
+  const win = useWindowDimensions();
+  const [box, setBox] = useState<{ width: number; height: number } | null>(null);
+  const { width, height } = box ?? win;
+  const onBox = (e: LayoutChangeEvent) => {
+    const { width: w, height: h } = e.nativeEvent.layout;
+    if (w > 0 && h > 0 && (!box || Math.abs(box.width - w) > 0.5 || Math.abs(box.height - h) > 0.5)) setBox({ width: w, height: h });
+  };
   const [ready, setReady] = useState(false);
   const [still, setStill] = useState(false);
   const spin = useRef(new Animated.Value(0)).current;
@@ -160,7 +168,7 @@ export function GlobeIntro({ active, onDone }: { active: boolean; onDone: () => 
   const rows = Math.ceil(FRAMES / COLS);
 
   return (
-    <View style={st.root}>
+    <View style={st.root} onLayout={onBox}>
       <Animated.Image source={ART.stars} resizeMode="cover" style={[StyleSheet.absoluteFill, st.fill, { opacity: view.starsOpacity }]} />
 
       {/* Küre: önce dönen kareler, durunca keskin tek görüntü */}
