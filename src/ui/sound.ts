@@ -14,6 +14,7 @@ const SOURCES = {
   step1: require('../../assets/sounds/step1.wav'),
   step2: require('../../assets/sounds/step2.wav'),
   theme: require('../../assets/sounds/theme.wav'),
+  whoosh: require('../../assets/sounds/whoosh.wav'),
 } as const;
 
 export type SoundName = keyof typeof SOURCES;

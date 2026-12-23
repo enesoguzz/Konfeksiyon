@@ -258,6 +258,27 @@ def step(name, seed, heel=1.0):
     save(name, finish(room(x, 0.1), -24, fade_out=0.08))
 
 
+def whoosh():
+    """Uzaydan yere iniş: yükselen hava uğultusu, sonda boğuk bir vuruşla kesilir."""
+    total = 2.6
+    t = tt(total)
+    x = np.zeros_like(t)
+    src = rng.normal(0, 1, len(t))
+    # Merkez frekansı yükselen dar bantlar: parça parça süzülüp çapraz geçirilir
+    seg = n(0.1)
+    for i in range(0, len(t) - seg, seg // 2):
+        ph = i / len(t)
+        f = 180 * (1 + ph * 9) ** 1.25
+        piece = band(src[i:i + seg], f * 0.6, min(f * 1.9, 15000)) * np.hanning(seg)
+        x[i:i + seg] += piece * (0.15 + ph ** 2.2)
+    rumble = lp(rng.normal(0, 1, len(t)), 90) * (t / total) ** 1.5 * 6
+    x += rumble
+    x *= np.minimum(1, (total - t) / 0.28)
+    t2 = tt(0.4)
+    place(x, np.sin(2 * np.pi * np.cumsum(55 + 60 * np.exp(-t2 * 25)) / SR) * np.exp(-t2 * 9), total - 0.42, 3.0)
+    save('whoosh.wav', finish(room(x, 0.12), -20, fade_in=0.2, fade_out=0.15))
+
+
 def pluck(freq, sec, bright=0.5, seed=0):
     """Karplus-Strong telli çalgı (bağlama/ud arası). Çift tel için hafif akortsuz iki tel."""
     r = np.random.default_rng(seed)
@@ -355,6 +376,7 @@ if __name__ == '__main__':
         'cash': cash,
         'step': lambda: (step('step1.wav', 11), step('step2.wav', 12, 0.7)),
         'theme': theme,
+        'whoosh': whoosh,
     }
     # Argümansız: hepsi. Örnek: python3 scripts/generate-sounds.py step theme
     for key in sys.argv[1:] or all_sounds:

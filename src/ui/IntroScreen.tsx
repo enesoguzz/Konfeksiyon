@@ -2,12 +2,14 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { Animated, Easing, Image, Platform, Pressable, StyleSheet, Text, View, useWindowDimensions, type ImageSourcePropType, type StyleProp, type ViewStyle } from 'react-native';
 import type { GameState } from '../engine';
 import Svg, { Defs, G, LinearGradient, Path, Rect, Stop } from 'react-native-svg';
+import { GlobeIntro } from './GlobeIntro';
 import { WorkshopScene } from './scene/WorkshopScene';
 import { play, startAmbience, stop } from './sound';
 import { colors, fonts, space } from './theme';
 
 /**
- * Açılış, iki perde:
+ * Açılış, üç perde:
+ * 0) Uzay: dönen dünya, Merter'e iniş, kararma (GlobeIntro).
  * 1) Yürüyüş: patronun gözünden. Baş öne eğik, yalnızca kaldırım ve kendi
  *    ayakkabıları görünür; üstünde stüdyo, oyunun adı ve yükleniyor çubuğu.
  *    Adım adım dükkânın önüne gelir, durur, başını kaldırır: dükkân karşısına
@@ -22,7 +24,7 @@ import { colors, fonts, space } from './theme';
  * Kamera iki değerle sürülür: `walk` (atılan adım) ve `pitch` (1 = baş yerde,
  * 0 = karşıya bakıyor). Dünya (gökyüzü + cephe) ve zemin bu değerlere göre kayar.
  */
-type Phase = 'gate' | 'walk' | 'look' | 'closed' | 'opening' | 'lights' | 'running' | 'ready';
+type Phase = 'gate' | 'globe' | 'walk' | 'look' | 'closed' | 'opening' | 'lights' | 'running' | 'ready';
 
 const ART = {
   pavers: require('../../assets/intro/pavers.jpg'),
@@ -69,7 +71,7 @@ function needsTap(): boolean {
 
 export function IntroScreen({ state, onDone }: { state: GameState; onDone: () => void }) {
   const { width, height } = useWindowDimensions();
-  const [phase, setPhase] = useState<Phase>(() => (needsTap() ? 'gate' : 'walk'));
+  const [phase, setPhase] = useState<Phase>(() => (needsTap() ? 'gate' : 'globe'));
   const [lights, setLights] = useState(0);
   const [signLit, setSignLit] = useState(false);
   const [streetH, setStreetH] = useState(200);
@@ -78,6 +80,7 @@ export function IntroScreen({ state, onDone }: { state: GameState; onDone: () =>
   const walk = useRef(new Animated.Value(0)).current;
   const pitch = useRef(new Animated.Value(1)).current;
   const ui = useRef(new Animated.Value(0)).current;
+  const curtain = useRef(new Animated.Value(1)).current;
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
 
   const doorW = Math.min(width - space(8), 460);
@@ -124,8 +127,14 @@ export function IntroScreen({ state, onDone }: { state: GameState; onDone: () =>
     Animated.timing(ui, { toValue: 1, duration: 450, useNativeDriver: true }).start();
   };
 
+  // Küre sahnesi kararmış ekranda biter; perde açılır ve yürüyüş başlar
+  const landed = () => {
+    setPhase('walk');
+    Animated.timing(curtain, { toValue: 0, duration: 800, easing: Easing.out(Easing.quad), useNativeDriver: true }).start();
+    later(350, startWalk);
+  };
+
   useEffect(() => {
-    if (phase === 'walk') later(500, startWalk);
     return () => {
       walk.stopAnimation();
       pitch.stopAnimation();
@@ -159,7 +168,8 @@ export function IntroScreen({ state, onDone }: { state: GameState; onDone: () =>
     });
   };
 
-  const walking = phase === 'gate' || phase === 'walk' || phase === 'look';
+  const inSpace = phase === 'gate' || phase === 'globe';
+  const walking = inSpace || phase === 'walk' || phase === 'look';
 
   const enter = () => {
     stop('theme');
@@ -341,17 +351,18 @@ export function IntroScreen({ state, onDone }: { state: GameState; onDone: () =>
 
       {walking && (
         <View style={st.walkUi} pointerEvents="box-none">
-          {phase === 'gate' ? (
-            <Pressable style={[st.gate, { paddingTop: height * 0.3 }]} onPress={startWalk} accessibilityRole="button">
-              <View style={st.cta}>
-                <Text style={st.ctaText}>Dükkâna yürü</Text>
-              </View>
-            </Pressable>
-          ) : (
-            <Pressable onPress={skip} hitSlop={16} style={st.walkSkip}>
-              <Text style={st.walkSkipText}>Geç</Text>
-            </Pressable>
-          )}
+          <Pressable onPress={skip} hitSlop={16} style={st.walkSkip}>
+            <Text style={st.walkSkipText}>Geç</Text>
+          </Pressable>
+        </View>
+      )}
+
+      {/* Perde ve ilk perde: uzaydan Merter'e iniş */}
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000', zIndex: 6, opacity: curtain }]} />
+      {inSpace && (
+        <View style={[StyleSheet.absoluteFill, { zIndex: 7 }]}>
+          <GlobeIntro active={phase === 'globe'} onDone={landed} />
+          {phase === 'gate' && <Pressable style={StyleSheet.absoluteFill} onPress={() => setPhase('globe')} accessibilityRole="button" accessibilityLabel="Başla" />}
         </View>
       )}
 
@@ -631,7 +642,6 @@ const st = StyleSheet.create({
   ground: { position: 'absolute', left: 0, right: 0, backgroundColor: '#8E9099' },
   groundShade: { position: 'absolute', left: 0, right: 0, top: 0, height: 70, opacity: 0.75 },
   walkUi: { position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, zIndex: 5 },
-  gate: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: 'rgba(20,21,28,0.3)' },
   titles: { position: 'absolute', left: 0, right: 0, alignItems: 'center', paddingHorizontal: space(6), zIndex: 4 },
   studio: { color: '#FFFFFF', fontFamily: fonts.semi, fontSize: 15, letterSpacing: 6, textShadowColor: 'rgba(0,0,0,0.75)', textShadowRadius: 8, textShadowOffset: { width: 0, height: 1 } },
   studioSub: { color: '#E4E6EE', fontFamily: fonts.body, fontSize: 13, marginTop: 2, textShadowColor: 'rgba(0,0,0,0.75)', textShadowRadius: 6, textShadowOffset: { width: 0, height: 1 } },
