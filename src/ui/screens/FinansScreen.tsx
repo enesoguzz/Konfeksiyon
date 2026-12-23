@@ -15,7 +15,7 @@ import {
   taxableProfit,
   totalDebt,
 } from '../../engine';
-import { Button, Card, Muted, Pill, Row, styles } from '../components';
+import { Button, Card, Muted, Pill, Row, Stat, styles } from '../components';
 import { useGame, useGameState } from '../GameContext';
 import { colors, fonts, space } from '../theme';
 
@@ -56,36 +56,9 @@ export function FinansScreen() {
 
   return (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space(4) }}>
-      <Card icon="chart" title="Gelir – gider (başlangıçtan beri)">
-        {Object.entries(s.stats.ledger)
-          .sort((a, b) => b[1] - a[1])
-          .map(([k, v]) => (
-            <Row key={k} style={{ justifyContent: 'space-between' }}>
-              <Text style={styles.text}>{LEDGER_NAMES[k] ?? k}</Text>
-              <Text style={{ color: v >= 0 ? colors.good : colors.bad, fontFamily: fonts.semi, fontSize: 15 }}>{formatTL(v)}</Text>
-            </Row>
-          ))}
-        <Muted>Aylık maaş yükü: {formatTL(monthlyPayroll(s))} · Batık alacak: {formatTL(s.stats.badDebt)}</Muted>
-        {investmentsMonthlyCost(s) > 0 && <Muted>Yatırımların aylık gideri: {formatTL(investmentsMonthlyCost(s))}</Muted>}
-      </Card>
-
-      <Card icon="clipboard" title="Vergi">
+      <Card icon="cheque" title={`Alacaklar (${mine.length})`} info="Çek kırdırma limiti tesis ve itibarla büyür. Kırdırdığın çek vadesinde ödenmezse banka gecikme faizi keser; çek batarsa paranın tamamını geri alır. Müşteri vadesinde öderse limit yeniden açılır.">
         <Muted>
-          Üç ayda bir, dönemin nakit kârının %{Math.round(CORPORATE_TAX_RATE * 100)}'i kurumlar vergisi olarak kesilir. Zarar bir sonraki döneme devreder.
-        </Muted>
-        <Row style={{ justifyContent: 'space-between', marginTop: space(2) }}>
-          <Text style={styles.text}>Bu dönemin kârı</Text>
-          <Text style={{ color: profit >= 0 ? colors.ink : colors.bad, fontFamily: fonts.semi, fontSize: 15 }}>{formatTL(profit)}</Text>
-        </Row>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <Text style={styles.text}>{taxIn} gün sonra çıkacak vergi</Text>
-          <Text style={{ color: colors.warn, fontFamily: fonts.semi, fontSize: 15 }}>{formatTL(Math.max(0, profit) * CORPORATE_TAX_RATE)}</Text>
-        </Row>
-      </Card>
-
-      <Card icon="cheque" title={`Alacaklar (${mine.length})`}>
-        <Muted>
-          Çek kırdırma limiti {formatTLShort(fLimit)}, kullanılan {formatTLShort(fUsed)}. Limit tesis ve itibarla büyür. Kırdırdığın çek vadesinde ödenmezse banka gecikme faizi keser; çek batarsa paranın tamamını geri alır.
+          Çek kırdırma limiti {formatTLShort(fLimit)} · kullanılan {formatTLShort(fUsed)}
         </Muted>
         {mine.length === 0 && <Muted>Elinde açık alacak yok.</Muted>}
         {mine.map((r) => {
@@ -93,23 +66,23 @@ export function FinansScreen() {
           const q = factoringQuote(s, r);
           const blocker = factoringBlocker(s, r);
           return (
-            <View key={r.id} style={{ marginTop: space(3) }}>
+            <View key={r.id} style={{ marginTop: space(3), paddingTop: space(2.5), borderTopWidth: 1, borderColor: colors.line }}>
               <Row style={{ justifyContent: 'space-between' }}>
                 <Text style={[styles.h, { flex: 1 }]} numberOfLines={1}>
                   {c.name}
                 </Text>
                 <Row>
                   {r.postponed > 0 && <Pill text={`${r.postponed}× ertelendi`} tone="warn" />}
-                  <Pill text={`Güven ${Math.round(c.reliability * 5)}/5`} tone={c.reliability < 0.62 ? 'bad' : 'ink'} />
-                  <Pill text={r.instrument === 'cek' ? 'Çek' : 'Havale'} />
+                  {c.reliability < 0.62 && <Pill text="Riskli müşteri" tone="bad" />}
+                  <Text style={[styles.h, { color: colors.ink }]}>{formatTLShort(r.amount)}</Text>
                 </Row>
               </Row>
-              <Row style={{ justifyContent: 'space-between' }}>
+              <Row style={{ justifyContent: 'space-between', marginTop: 2 }}>
                 <Muted>
-                  {formatTL(r.amount)} · vade {r.dueDay - s.day} gün
+                  {r.instrument === 'cek' ? 'Çek' : 'Havale'} · {r.dueDay - s.day} gün sonra{!blocker ? ` · kırdırırsan %${Math.round((1 - q / r.amount) * 100)} kesinti` : ''}
                 </Muted>
                 {!blocker && (
-                  <Button small kind="ghost" label={`Kırdır: ${formatTLShort(q)} (-%${Math.round((1 - q / r.amount) * 100)})`} onPress={() => dispatch({ type: 'factorReceivable', receivableId: r.id })} />
+                  <Button small kind="ghost" label="Kırdır" onPress={() => dispatch({ type: 'factorReceivable', receivableId: r.id })} />
                 )}
               </Row>
               {blocker && <Muted>{blocker}</Muted>}
@@ -130,7 +103,6 @@ export function FinansScreen() {
             </Row>
           );
         })}
-        {atBank.length > 0 && <Muted>Parasını aldın; müşteri vadesinde öderse limit açılır, ödemezse banka sana döner.</Muted>}
       </Card>
 
       <Card icon="bank" title="Banka">
@@ -148,6 +120,37 @@ export function FinansScreen() {
             <Button small label="Öde" onPress={() => dispatch({ type: 'repayLoan', loanId: l.id, amount: l.remaining })} />
           </Row>
         ))}
+      </Card>
+
+      <Card icon="clipboard" title="Vergi" info={`Üç ayda bir, dönemin nakit kârının %${Math.round(CORPORATE_TAX_RATE * 100)}'i kurumlar vergisi olarak kesilir. Zarar bir sonraki döneme devreder.`}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Text style={styles.text}>Bu dönemin kârı</Text>
+          <Text style={{ color: profit >= 0 ? colors.ink : colors.bad, fontFamily: fonts.semi, fontSize: 15 }}>{formatTL(profit)}</Text>
+        </Row>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Text style={styles.text}>{taxIn} gün sonra çıkacak vergi</Text>
+          <Text style={{ color: colors.warn, fontFamily: fonts.semi, fontSize: 15 }}>{formatTL(Math.max(0, profit) * CORPORATE_TAX_RATE)}</Text>
+        </Row>
+      </Card>
+
+      <Card icon="chart" title="Piyasa">
+        <Row style={{ alignItems: 'flex-start' }}>
+          <Stat label="Dolar" value={`₺${s.market.usdTry.toFixed(2)}`} />
+          <Stat label="Aylık enflasyon" value={`%${(s.market.monthlyInflation * 100).toFixed(1)}`} />
+        </Row>
+      </Card>
+
+      <Card icon="chart" title="Gelir – gider (başlangıçtan beri)">
+        {Object.entries(s.stats.ledger)
+          .sort((a, b) => b[1] - a[1])
+          .map(([k, v]) => (
+            <Row key={k} style={{ justifyContent: 'space-between' }}>
+              <Text style={styles.text}>{LEDGER_NAMES[k] ?? k}</Text>
+              <Text style={{ color: v >= 0 ? colors.good : colors.bad, fontFamily: fonts.semi, fontSize: 15 }}>{formatTL(v)}</Text>
+            </Row>
+          ))}
+        <Muted>Aylık maaş yükü: {formatTL(monthlyPayroll(s))} · Batık alacak: {formatTL(s.stats.badDebt)}</Muted>
+        {investmentsMonthlyCost(s) > 0 && <Muted>Yatırımların aylık gideri: {formatTL(investmentsMonthlyCost(s))}</Muted>}
       </Card>
 
     </ScrollView>

@@ -82,8 +82,7 @@ export function SitesOverview({ onSelect }: { onSelect: (siteId: string) => void
     .sort((a, b) => Number(!!b.flag) - Number(!!a.flag));
   const flagged = rows.filter((r) => r.flag).length;
   return (
-    <Card icon="people" title="Şubeler ve müdürler" right={flagged > 0 ? <Pill text={`${flagged} şube sana bakıyor`} tone="warn" /> : <Pill text="Hepsi yolunda" tone="good" />}>
-      <Muted>Gündelik işi müdürler çözer. Sana yalnızca çözemedikleri gelir; sorun aynı anda birden fazla kapını çalmaz.</Muted>
+    <Card icon="people" title="Şubeler ve müdürler" right={flagged > 0 ? <Pill text={`${flagged} şube sana bakıyor`} tone="warn" /> : <Pill text="Hepsi yolunda" tone="good" />} info="Gündelik işi müdürler çözer. Sana yalnızca çözemedikleri gelir; sorun aynı anda birden fazla kapını çalmaz.">
       {rows.map(({ site, def, flag }) => (
         <Pressable key={def.id} onPress={() => onSelect(def.id)} style={{ paddingVertical: space(2), borderTopWidth: 1, borderColor: colors.line, marginTop: space(2) }}>
           <Row style={{ justifyContent: 'space-between' }}>
@@ -112,8 +111,7 @@ export function TemplateCard() {
   const followers = s.sites.filter((x) => !x.policy).length;
   const hq = hqPolicy(s);
   return (
-    <Card icon="clipboard" title="Şube şablonu" right={<Pill text={`${followers}/${s.sites.length} şube izliyor`} tone="accent" />}>
-      <Muted>Yeni şube bu düzenle açılır. Burada yaptığın değişiklik, kendi düzeni olmayan bütün şubelere aynı anda işler.</Muted>
+    <Card icon="clipboard" title="Şube şablonu" right={<Pill text={`${followers}/${s.sites.length} şube izliyor`} tone="accent" />} info="Yeni şube bu düzenle açılır. Burada yaptığın değişiklik, kendi düzeni olmayan bütün şubelere aynı anda işler.">
       <PolicyEditor policy={s.sitePolicy} onChange={(policy) => dispatch({ type: 'setTemplate', policy })} />
       <Muted>{policyEffect(s.sitePolicy)}</Muted>
       {!same(hq, s.sitePolicy) && (
