@@ -5,7 +5,8 @@ import { colors, fonts, space } from './theme';
 
 /**
  * Açılışın ilk perdesi: uzaydan dünya. Küre bir iki saniye döner, Türkiye öne
- * gelince durur; kamera hızla İstanbul'a, Merter'e iner ve ekran kararır.
+ * gelince durur; kamera İstanbul'a, Merter'e iner, orada iki saniye bekler ve
+ * ekran kararır.
  *
  * Görseller scripts/render-globe.py ile üretilir (NASA Blue Marble + Natural
  * Earth kıyıları, ikisi de kamu malı). Dönüş, önceden çizilmiş karelerden
@@ -33,15 +34,17 @@ const ART = {
 } as const;
 
 // render-globe.py ile aynı olmalı
-const FRAMES = 36;
-const COLS = 6;
+const FRAMES = 40;
+const COLS = 8;
 const GLOBE_FILL = 0.84;
 const EARTH_KM = 12742;
 const LEVEL_KM = Array.from({ length: 11 }, (_, k) => 16000 / Math.pow(2, k));
 
 const SPIN_MS = 1900;
 const HOLD_MS = 280;
-const ZOOM_MS = 2600;
+const ZOOM_MS = 4800;
+const ARRIVE_MS = 2000; // Merter'in üstünde bekleme
+const BLACK_MS = 550;
 const FADE = 0.4; // katlar arası karışma süresi (yakınlaşma biriminde; 1 birim = iki kat yakın)
 
 export function GlobeIntro({ active, onDone }: { active: boolean; onDone: () => void }) {
@@ -50,6 +53,7 @@ export function GlobeIntro({ active, onDone }: { active: boolean; onDone: () => 
   const [still, setStill] = useState(false);
   const spin = useRef(new Animated.Value(0)).current;
   const zoom = useRef(new Animated.Value(0)).current;
+  const black = useRef(new Animated.Value(0)).current;
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const finished = useRef(false);
 
@@ -82,7 +86,9 @@ export function GlobeIntro({ active, onDone }: { active: boolean; onDone: () => 
       const c = km / kmPerPx / base; // z = 0'daki ölçek
       return { c, start: Math.max(0, Math.log2(1 / c)) };
     });
-    const zEnd = levels[levels.length - 1].start + 2;
+    // İniş son katın biraz içinde biter; beklerken çok hafif yaklaşmaya devam eder
+    const zStop = levels[levels.length - 1].start + 0.5;
+    const zEnd = zStop + 0.12;
     const zs: number[] = [];
     for (let z = 0; z <= zEnd + 0.001; z += 0.125) zs.push(z);
     const scaleOf = (c: number) => zoom.interpolate({ inputRange: zs, outputRange: zs.map((z) => c * Math.pow(2, z)), extrapolate: 'clamp' });
@@ -95,13 +101,13 @@ export function GlobeIntro({ active, onDone }: { active: boolean; onDone: () => 
     const first = levels[0].start;
     const last = levels[levels.length - 1].start;
     return {
+      zStop,
       zEnd,
       layers,
       globeScale: scaleOf(1),
       globeOpacity: zoom.interpolate({ inputRange: [first + FADE, first + FADE + 0.05], outputRange: [1, 0], extrapolate: 'clamp' }),
       starsOpacity: zoom.interpolate({ inputRange: [0, first], outputRange: [1, 0], extrapolate: 'clamp' }),
-      label: zoom.interpolate({ inputRange: [last + 0.3, last + 0.9], outputRange: [0, 1], extrapolate: 'clamp' }),
-      black: zoom.interpolate({ inputRange: [zEnd - 1, zEnd], outputRange: [0, 1], extrapolate: 'clamp' }),
+      label: zoom.interpolate({ inputRange: [last + 0.2, last + 0.5], outputRange: [0, 1], extrapolate: 'clamp' }),
     };
   }, [zoom, kmPerPx, base]);
 
@@ -123,9 +129,15 @@ export function GlobeIntro({ active, onDone }: { active: boolean; onDone: () => 
     later(SPIN_MS, () => setStill(true));
     later(SPIN_MS + HOLD_MS, () => {
       play('whoosh', 0.8);
-      Animated.timing(zoom, { toValue: view.zEnd, duration: ZOOM_MS, easing: Easing.bezier(0.5, 0, 0.9, 0.8), useNativeDriver: true }).start();
+      Animated.sequence([
+        Animated.timing(zoom, { toValue: view.zStop, duration: ZOOM_MS, easing: Easing.bezier(0.45, 0, 0.4, 1), useNativeDriver: true }),
+        Animated.timing(zoom, { toValue: view.zEnd, duration: ARRIVE_MS + BLACK_MS, easing: Easing.linear, useNativeDriver: true }),
+      ]).start();
     });
-    later(SPIN_MS + HOLD_MS + ZOOM_MS + 150, finish);
+    later(SPIN_MS + HOLD_MS + ZOOM_MS + ARRIVE_MS, () => {
+      Animated.timing(black, { toValue: 1, duration: BLACK_MS, useNativeDriver: true }).start();
+    });
+    later(SPIN_MS + HOLD_MS + ZOOM_MS + ARRIVE_MS + BLACK_MS + 100, finish);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active, ready]);
 
@@ -179,7 +191,7 @@ export function GlobeIntro({ active, onDone }: { active: boolean; onDone: () => 
         <Text style={st.labelText}>MERTER · İSTANBUL</Text>
       </Animated.View>
 
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: view.black }]} />
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: '#000', opacity: black }]} />
 
       {active ? (
         <Pressable onPress={finish} hitSlop={16} style={st.skip}>

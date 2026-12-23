@@ -260,7 +260,7 @@ def step(name, seed, heel=1.0):
 
 def whoosh():
     """Uzaydan yere iniş: yükselen hava uğultusu, sonda boğuk bir vuruşla kesilir."""
-    total = 2.6
+    total = 4.9
     t = tt(total)
     x = np.zeros_like(t)
     src = rng.normal(0, 1, len(t))

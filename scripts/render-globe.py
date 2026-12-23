@@ -24,7 +24,7 @@ from scipy.spatial import cKDTree
 OUT = os.path.join(os.path.dirname(__file__), '..', 'assets', 'intro', 'globe')
 LAT0, LON0 = 41.007, 28.896  # Merter
 R_KM = 6371.0
-SPIN_FRAMES, SPIN_COLS, SPIN_PX = 36, 6, 320
+SPIN_FRAMES, SPIN_COLS, SPIN_PX = 40, 8, 448
 SPIN_DEG = 220
 GLOBE_PX = 1024
 GLOBE_FILL = 0.84  # kürenin kareye oranı (kalan pay atmosfer ışıması)
@@ -284,7 +284,7 @@ def main():
         t = i / (SPIN_FRAMES - 1)
         lon = LON0 + SPIN_DEG * (1 - t) ** 2.4
         sheet.paste(Image.fromarray(globe(tex, SPIN_PX, lon)), ((i % SPIN_COLS) * SPIN_PX, (i // SPIN_COLS) * SPIN_PX))
-    save(sheet, 'spin.jpg', 80)
+    save(sheet, 'spin.jpg', 86)
     save(globe(tex, GLOBE_PX, LON0), 'globe.jpg', 88)
     for k, km in enumerate(LEVEL_KM):
         save(level(tex, polys, k, km), f'zoom{k + 1:02d}.jpg', 84)
