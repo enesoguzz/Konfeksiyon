@@ -1,21 +1,54 @@
-import React from 'react';
+import React, { useState } from 'react';
 import { Pressable, StyleSheet, Text, View, type ViewStyle } from 'react-native';
 import { Icon, type IconName } from './icons';
 import { colors, fonts, radius, space } from './theme';
 
-export function Card({ title, icon, right, children, style }: { title?: string; icon?: IconName; right?: React.ReactNode; children?: React.ReactNode; style?: ViewStyle }) {
+/** `info`: uzun açıklama. Kart kalabalık durmasın diye "?" düğmesine basılınca açılır. */
+export function Card({ title, icon, right, info, children, style }: { title?: string; icon?: IconName; right?: React.ReactNode; info?: string; children?: React.ReactNode; style?: ViewStyle }) {
+  const [open, setOpen] = useState(false);
   return (
     <View style={[styles.card, style]}>
-      {(title || right) && (
+      {(title || right || info) && (
         <View style={styles.cardHead}>
           <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexShrink: 1 }}>
             {icon && <Icon name={icon} size={18} color={colors.primary} />}
             {title ? <Text style={styles.cardTitle}>{title}</Text> : null}
           </View>
-          {right}
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+            {right}
+            {info && (
+              <Pressable onPress={() => setOpen((v) => !v)} hitSlop={12} style={[styles.infoBtn, open && { backgroundColor: colors.primarySoft }]} accessibilityRole="button" accessibilityLabel={open ? 'Açıklamayı gizle' : 'Açıklamayı göster'}>
+                <Text style={styles.infoBtnText}>?</Text>
+              </Pressable>
+            )}
+          </View>
+        </View>
+      )}
+      {info && open && (
+        <View style={styles.infoBox}>
+          <Text style={styles.muted}>{info}</Text>
         </View>
       )}
       {children}
+    </View>
+  );
+}
+
+/** Bir sekmenin içindeki alt bölümler arasında geçiş */
+export function Segments<T extends string>({ items, value, onChange }: { items: { id: T; label: string; badge?: number }[]; value: T; onChange: (id: T) => void }) {
+  return (
+    <View style={styles.segments}>
+      {items.map((it) => {
+        const active = it.id === value;
+        return (
+          <Pressable key={it.id} onPress={() => onChange(it.id)} style={[styles.segment, active && styles.segmentActive]} accessibilityRole="tab" accessibilityState={{ selected: active }}>
+            <Text style={[styles.segmentText, active && { color: colors.ink, fontFamily: fonts.semi }]}>
+              {it.label}
+              {it.badge ? ` · ${it.badge}` : ''}
+            </Text>
+          </Pressable>
+        );
+      })}
     </View>
   );
 }
@@ -30,6 +63,7 @@ export function Button({ label, onPress, kind = 'primary', disabled, small }: { 
     <Pressable
       onPress={onPress}
       disabled={disabled}
+      hitSlop={small ? 6 : undefined}
       style={({ pressed }) => [
         styles.btn,
         small && styles.btnSmall,
@@ -107,11 +141,18 @@ export const styles = StyleSheet.create({
     borderBottomWidth: 4,
   },
   cardHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: space(2), gap: space(2) },
+  infoBtn: { width: 26, height: 26, borderRadius: 13, borderWidth: 1.5, borderColor: colors.line, alignItems: 'center', justifyContent: 'center' },
+  infoBtnText: { fontFamily: fonts.semi, fontSize: 14, color: colors.inkSoft },
+  infoBox: { backgroundColor: colors.bg, borderRadius: 8, padding: space(2.5), marginBottom: space(2) },
+  segments: { flexDirection: 'row', backgroundColor: colors.card, borderBottomWidth: 1.5, borderColor: colors.ink, paddingHorizontal: space(2) },
+  segment: { flex: 1, alignItems: 'center', justifyContent: 'center', minHeight: 44, borderBottomWidth: 3, borderColor: 'transparent' },
+  segmentActive: { borderColor: colors.accent },
+  segmentText: { fontFamily: fonts.medium, fontSize: 14.5, color: colors.inkSoft },
   cardTitle: { fontSize: 19, fontFamily: fonts.title, color: colors.ink },
   section: { fontSize: 20, fontFamily: fonts.title, color: colors.ink },
-  btn: { paddingVertical: space(2.5), paddingHorizontal: space(4), borderRadius: 9, alignItems: 'center', borderWidth: 1.5, borderBottomWidth: 4 },
+  btn: { minHeight: 48, justifyContent: 'center', paddingVertical: space(2.5), paddingHorizontal: space(4), borderRadius: 9, alignItems: 'center', borderWidth: 1.5, borderBottomWidth: 4 },
   btnPressed: { borderBottomWidth: 1.5, marginTop: 2.5 },
-  btnSmall: { paddingVertical: space(1.25), paddingHorizontal: space(3), borderBottomWidth: 3 },
+  btnSmall: { minHeight: 38, paddingVertical: space(1.25), paddingHorizontal: space(3), borderBottomWidth: 3 },
   btnText: { fontFamily: fonts.semi, fontSize: 15 },
   barBg: { backgroundColor: '#DDE5E5', overflow: 'hidden', flex: 1 },
   stat: { flex: 1, minWidth: 80 },

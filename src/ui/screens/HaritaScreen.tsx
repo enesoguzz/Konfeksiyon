@@ -50,7 +50,7 @@ export function HaritaScreen() {
   const openCount = (r: RegionId) => s.sites.filter((x) => SITES.find((d) => d.id === x.defId)?.region === r).length;
 
   return (
-    <ScrollView contentContainerStyle={{ padding: space(4) }}>
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space(4) }}>
       <View style={{ flexDirection: 'row', marginBottom: space(2), borderWidth: 1.5, borderBottomWidth: 4, borderColor: colors.ink, borderRadius: 10, overflow: 'hidden' }}>
         {REGIONS.map((r, i) => {
           const active = r.id === region;
@@ -115,11 +115,8 @@ function HqCard() {
   const f = facilityByLevel(s.facilityLevel);
   const factories = s.sites.filter((x) => SITES.find((d) => d.id === x.defId)?.kind === 'factory').length;
   return (
-    <Card icon="star" title={`Merter · ${f.name}`} right={<Pill text="Merkez" tone="accent" />}>
-      <Muted>
-        Her şey buradan yönetiliyor. Şube fabrikalarının malı buradaki depoya gelir; mağazalar da malı buradan çeker. Haritadaki bir yere dokunarak ayrıntısını gör.
-      </Muted>
-      <Row style={{ marginTop: space(3) }}>
+    <Card icon="star" title={`Merter · ${f.name}`} right={<Pill text="Merkez" tone="accent" />} info="Her şey buradan yönetiliyor. Şube fabrikalarının malı buradaki depoya gelir; mağazalar da malı buradan çeker. Haritadaki bir yere dokunarak ayrıntısını gör.">
+      <Row>
         <Stat label="Fabrika" value={String(factories)} />
         <Stat label="Mağaza" value={String(s.sites.length - factories)} />
         <Stat label="Yoldaki mal" value={`${inTransit(s)}`} />
@@ -271,7 +268,7 @@ function BrandCard() {
   const shelf = PRODUCTS.filter((p) => (s.stock.good[p.id] ?? 0) > 0);
   const stockedUnits = shelf.reduce((a, p) => a + (b.offShelf[p.id] ? 0 : freeStock(s, p.id)), 0);
   return (
-    <Card icon="tag" title={b.name} right={<Pill text="Marka" tone="accent" />}>
+    <Card icon="tag" title={b.name} right={<Pill text="Marka" tone="accent" />} info="Marka itibarı satış yaptıkça artar, raf boş kalırsa söner. İtibar yükseldikçe etikete daha çok para verilir ve yeni semtler açılır. Mağazalar yalnızca rafa koyduğun ve siparişe ayrılmamış malı satar. Mevsimi geçen mal rafta ağır döner.">
       <Row style={{ justifyContent: 'space-between' }}>
         <Text style={styles.h}>Marka itibarı</Text>
         <Text style={styles.h}>%{(b.awareness * 100).toFixed(1).replace('.', ',')}</Text>
@@ -279,7 +276,6 @@ function BrandCard() {
       <Row style={{ marginTop: 4 }}>
         <Bar value={b.awareness} color={colors.accent} height={10} />
       </Row>
-      <Muted>Satış yaptıkça artar, raf boş kalırsa söner. İtibar yükseldikçe etikete daha çok para verilir ve yeni semtler açılır.</Muted>
       <Row style={{ marginTop: space(3), alignItems: 'flex-start' }}>
         <Stat label="Fiyat çarpanı" value={`×${(brandMarkup(b.awareness, s.investments) * PRICE_TIERS[b.priceTier].price).toFixed(2).replace('.', ',')}`} />
         <Stat label="Son 30 gün" value={formatTLShort(b.recentRevenue)} tone="good" />
@@ -301,7 +297,6 @@ function BrandCard() {
       <Muted>{PRICE_TIERS[b.priceTier].note}</Muted>
 
       <Text style={[styles.h, { marginTop: space(3) }]}>Raf</Text>
-      <Muted>Mağazalar yalnızca rafa koyduğun ve siparişe ayrılmamış malı satar. Mevsimi geçen mal rafta ağır döner.</Muted>
       {shelf.map((p) => {
         const on = !b.offShelf[p.id];
         return (

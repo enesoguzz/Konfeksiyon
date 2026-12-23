@@ -16,7 +16,7 @@ export function SetupScreen() {
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }}>
       <KeyboardAvoidingView style={{ flex: 1 }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <ScrollView contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: space(6) }} keyboardShouldPersistTaps="handled">
+        <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ flexGrow: 1, justifyContent: 'center', padding: space(6) }} keyboardShouldPersistTaps="handled">
           <View style={{ backgroundColor: colors.card, borderWidth: 1.5, borderBottomWidth: 5, borderColor: colors.ink, borderRadius: 12, padding: space(5), paddingTop: space(7), overflow: 'hidden' }}>
             <View style={{ position: 'absolute', top: 0, left: 0, right: 0, height: 12, backgroundColor: colors.accent, borderBottomWidth: 1.5, borderColor: colors.ink }} />
             <Text style={{ fontFamily: fonts.medium, color: colors.inkSoft, fontSize: 13, marginTop: space(2) }}>Merter, arka sokak · 1 Mart</Text>

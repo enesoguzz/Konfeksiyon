@@ -31,7 +31,7 @@ export function SiparisScreen() {
   const done = s.orders.filter((o) => o.status === 'delivered').slice(-5).reverse();
 
   return (
-    <ScrollView contentContainerStyle={{ padding: space(4) }}>
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space(4) }}>
       <SectionTitle icon="clipboard">Gelen teklifler</SectionTitle>
       {offers.length === 0 && <Muted>Şu an teklif yok. Telefon çalar, merak etme.</Muted>}
       {offers.map((o) => (
@@ -67,38 +67,30 @@ function OfferCard({ o }: { o: Order }) {
   const siteOnly = p.minLevel > s.facilityLevel;
   const stars = Math.round(c.reliability * 5);
   const fitTone = est.fits === 'yes' ? colors.good : est.fits === 'tight' ? colors.warn : colors.bad;
-  const fitText =
-    est.fits === 'yes'
-      ? 'Yetişir'
-      : est.fits === 'tight'
-        ? `Sıkışık: önce eldeki ${est.queueDays} günlük iş bitmeli`
-        : 'Bu kapasiteyle yetişmez';
+  const fitText = est.fits === 'yes' ? 'Yetişir' : est.fits === 'tight' ? `Sıkışık, önce ${est.queueDays} günlük iş var` : 'Bu kapasiteyle yetişmez';
+  const costText = siteOnly
+    ? `Şube fabrikasından gelen stokla teslim edilir. Üretim ve nakliye ~${formatTLShort(est.materialCost)}.`
+    : o.isFason
+      ? `Kumaş müşteriden, sadece işçilik. Bu sürede atölyenin gideri ~${formatTLShort(est.runningCost)}.`
+      : `Malzeme ~${formatTLShort(est.materialCost)} (peşin), bu sürede atölyenin gideri ~${formatTLShort(est.runningCost)}.`;
   return (
     <Card
       title={`${o.quantity} × ${p.name}`}
       right={<Row>{o.isFason && <Pill text="Fason" tone="accent" />}<Pill text={vadeText(o)} tone={o.paymentTermDays > 90 ? 'warn' : 'ink'} /></Row>}
+      info={`Birim ${formatTL(o.unitPrice)}, toplam ${formatTL(orderValue(o))}. Günde ${est.daily} adet çıkar. ${costText} Gecikme cezası günlük %${(o.latePenaltyRate * 100).toFixed(1)}. Müşterinin ödeme güveni ${stars}/5.`}
     >
       <Text style={styles.text}>
-        {c.name} <Text style={{ color: colors.inkSoft, fontSize: 13 }}>· ödeme güveni {stars}/5</Text>
+        {c.name} <Text style={{ color: stars <= 2 ? colors.bad : colors.inkSoft, fontSize: 13 }}>· güven {stars}/5</Text>
       </Text>
+      <Row style={{ marginTop: space(2), alignItems: 'flex-start' }}>
+        <Fact label="Tahmini kalan" value={formatTLShort(est.profit)} color={est.profit >= 0 ? colors.ink : colors.bad} />
+        <Fact label="Teslim" value={`${left} gün`} />
+        <Fact label="Üretim" value={`~${est.productionDays} gün`} color={fitTone} />
+      </Row>
+      <Text style={{ color: fitTone, fontSize: 14, fontFamily: fonts.semi, marginTop: space(2) }}>{fitText}</Text>
       <Muted>
-        Birim {formatTL(o.unitPrice)} · Toplam {formatTL(orderValue(o))} · Teslim {left} gün
+        {o.paymentTermDays > 0 ? `Para teslimden ${o.paymentTermDays} gün sonra` : 'Teslimde nakit'} · teklif {Math.max(0, o.offerExpiresDay - s.day)} gün geçerli
       </Muted>
-      <Text style={{ color: fitTone, fontSize: 14, fontFamily: fonts.semi, marginTop: 2 }}>
-        Üretim ~{est.productionDays} gün (günde {est.daily} adet) · {fitText}
-      </Text>
-      <Muted>
-        {siteOnly
-          ? `Şube fabrikasından gelen stokla teslim edilir. Üretim ve nakliye ~${formatTLShort(est.materialCost)}.`
-          : o.isFason
-            ? `Kumaş müşteriden, sadece işçilik. Bu sürede atölyenin gideri ~${formatTLShort(est.runningCost)}.`
-            : `Malzeme ~${formatTLShort(est.materialCost)} (peşin) · bu sürede atölyenin gideri ~${formatTLShort(est.runningCost)}.`}
-      </Muted>
-      <Text style={{ color: est.profit >= 0 ? colors.ink : colors.bad, fontSize: 14, fontFamily: fonts.semi }}>
-        Tahmini kalan: {formatTLShort(est.profit)}
-        {o.paymentTermDays > 0 ? ` · para teslimden ${o.paymentTermDays} gün sonra` : ' · teslimde nakit'}
-      </Text>
-      <Muted>Teklif {Math.max(0, o.offerExpiresDay - s.day)} gün geçerli · Gecikme cezası günlük %{(o.latePenaltyRate * 100).toFixed(1)}</Muted>
       <Row style={{ marginTop: space(3) }}>
         <View style={{ flex: 1 }}>
           <Button kind="good" label="Kabul" onPress={() => dispatch({ type: 'acceptOrder', orderId: o.id })} />
@@ -108,6 +100,17 @@ function OfferCard({ o }: { o: Order }) {
         </View>
       </Row>
     </Card>
+  );
+}
+
+function Fact({ label, value, color = colors.ink }: { label: string; value: string; color?: string }) {
+  return (
+    <View style={{ flex: 1 }}>
+      <Text style={{ fontSize: 12, color: colors.inkSoft, fontFamily: fonts.medium }}>{label}</Text>
+      <Text style={{ fontSize: 19, fontFamily: fonts.title, color }} numberOfLines={1}>
+        {value}
+      </Text>
+    </View>
   );
 }
 

@@ -1,31 +1,27 @@
-import React, { useEffect, useState } from 'react';
-import { ActivityIndicator, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
+import React, { useEffect, useMemo, useState } from 'react';
+import { ActivityIndicator, BackHandler, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GOALS, dateLabel, isSiteIssue, formatTLShort, nextGoal, orderCutQuantity, readyForOrder, type GameState } from '../engine';
 import { Bar, Button, Muted, Row, Stat } from './components';
 import { useGame, useGameState } from './GameContext';
 import { Icon, type IconName } from './icons';
+import { PHONE_MAX_WIDTH } from './mobileWeb';
 import { IntroScreen } from './IntroScreen';
 import { SetupScreen } from './SetupScreen';
-import { WorkshopScene } from './scene/WorkshopScene';
+import { NavContext, type AtolyeSection, type FirmaSection, type TabId } from './nav';
 import { AtolyeScreen } from './screens/AtolyeScreen';
-import { DepoScreen } from './screens/DepoScreen';
-import { EkipScreen } from './screens/EkipScreen';
 import { FinansScreen } from './screens/FinansScreen';
-import { HaberScreen } from './screens/HaberScreen';
+import { FirmaScreen } from './screens/FirmaScreen';
 import { HaritaScreen } from './screens/HaritaScreen';
 import { SiparisScreen } from './screens/SiparisScreen';
-import { isMuted, onMutedChange, setMuted } from './sound';
 import { colors, fonts, space } from './theme';
 
-const TABS: { id: string; label: string; icon: IconName; C: React.ComponentType }[] = [
+const TABS: { id: TabId; label: string; icon: IconName; C: React.ComponentType }[] = [
   { id: 'atolye', label: 'Atölye', icon: 'machine', C: AtolyeScreen },
   { id: 'siparis', label: 'Sipariş', icon: 'clipboard', C: SiparisScreen },
   { id: 'harita', label: 'Harita', icon: 'map', C: HaritaScreen },
-  { id: 'depo', label: 'Depo', icon: 'roll', C: DepoScreen },
-  { id: 'ekip', label: 'Ekip', icon: 'people', C: EkipScreen },
   { id: 'finans', label: 'Finans', icon: 'cheque', C: FinansScreen },
-  { id: 'haber', label: 'Defter', icon: 'news', C: HaberScreen },
+  { id: 'firma', label: 'Firma', icon: 'person', C: FirmaScreen },
 ];
 
 export function GameShell() {
@@ -52,22 +48,26 @@ function WithIntro() {
   return <Loaded />;
 }
 
-function MuteButton() {
-  const [m, setM] = useState(isMuted());
-  useEffect(() => onMutedChange(setM), []);
-  return (
-    <Pressable onPress={() => setMuted(!m)} hitSlop={8} style={st.mute} accessibilityLabel={m ? 'Sesi aç' : 'Sesi kapat'}>
-      <Icon name={m ? 'mute' : 'sound'} size={18} color={colors.ink} />
-    </Pressable>
-  );
-}
-
 function Loaded() {
   const s = useGameState();
   const { nextDay } = useGame();
-  const [tab, setTab] = useState('atolye');
-  const [sceneOpen, setSceneOpen] = useState(true);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [tab, setTab] = useState<TabId>('atolye');
+  const [atolye, setAtolye] = useState<AtolyeSection>('uretim');
+  const [firma, setFirma] = useState<FirmaSection>('hedefler');
+  const nav = useMemo(() => ({ atolye, firma, setAtolye, setFirma }), [atolye, firma]);
+  const openFirma = (section: FirmaSection) => {
+    setFirma(section);
+    setTab('firma');
+  };
+  // Android geri tuşu: önce Atölye sekmesine döner, oradayken uygulamadan çıkar
+  useEffect(() => {
+    const sub = BackHandler.addEventListener('hardwareBackPress', () => {
+      if (tab === 'atolye') return false;
+      setTab('atolye');
+      return true;
+    });
+    return () => sub.remove();
+  }, [tab]);
   const readyOrders = s.orders.filter((o) => o.status === 'accepted' && readyForOrder(s, o.id) >= Math.ceil(o.quantity * 0.97)).length;
   const goal = nextGoal(s);
   const Active = TABS.find((t) => t.id === tab)!.C;
@@ -79,11 +79,11 @@ function Loaded() {
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top', 'bottom']}>
       <View style={st.topbar}>
         <Row style={{ justifyContent: 'space-between' }}>
-          <Pressable style={{ flex: 1 }} onPress={() => setMenuOpen(true)} accessibilityLabel="Menü">
+          <Pressable style={{ flex: 1 }} onPress={() => openFirma('ayarlar')} accessibilityLabel="Profil ve ayarlar">
             <Text style={st.company} numberOfLines={1}>
               {s.companyName}
             </Text>
-            <Text style={st.date}>{dateLabel(s.day)} · menü</Text>
+            <Text style={st.date}>{dateLabel(s.day)}</Text>
           </Pressable>
           <Row>
             <Button small label="Ertesi gün" onPress={() => nextDay(1)} />
@@ -98,16 +98,10 @@ function Loaded() {
           <Stat label="İtibar" value={`%${Math.round(s.reputation * 100)}`} />
           <Stat label="Piyasa" value={sector > 1.1 ? 'Canlı' : sector < 0.85 ? 'Durgun' : 'Normal'} tone={sector < 0.85 ? 'bad' : sector > 1.1 ? 'good' : undefined} />
         </Row>
-        <Row style={{ justifyContent: 'space-between' }}>
-          <Muted>
-            Dolar ₺{s.market.usdTry.toFixed(2)} · Aylık enflasyon %{(s.market.monthlyInflation * 100).toFixed(1)}
-          </Muted>
-          <MuteButton />
-        </Row>
       </View>
 
       {goal && (
-        <Pressable onPress={() => setTab('haber')} style={st.goalStrip}>
+        <Pressable onPress={() => openFirma('hedefler')} style={st.goalStrip}>
           <Icon name="star" size={15} color={colors.ink} strokeWidth={2.2} />
           <Text style={st.goalText} numberOfLines={1}>
             Hedef {s.goalsDone.length + 1}/{GOALS.length}: {goal.text}
@@ -118,19 +112,13 @@ function Loaded() {
         </Pressable>
       )}
 
-      {/* Harita sekmesinde yer haritaya kalsın diye atölye şeridi gizlenir */}
-      {tab !== 'harita' && sceneOpen && <WorkshopScene state={s} closeUp />}
-      {tab !== 'harita' && (
-        <Pressable onPress={() => setSceneOpen((v) => !v)} style={st.sceneToggle}>
-          <Text style={st.sceneToggleText}>{sceneOpen ? 'Atölye görünümünü gizle' : 'Atölyeyi göster'}</Text>
-        </Pressable>
-      )}
-
       <Tutorial state={s} tab={tab} goTo={setTab} />
 
-      <View style={{ flex: 1 }}>
-        <Active />
-      </View>
+      <NavContext.Provider value={nav}>
+        <View style={{ flex: 1 }}>
+          <Active />
+        </View>
+      </NavContext.Provider>
 
       <View style={st.tabbar}>
         {TABS.map((t) => {
@@ -138,7 +126,7 @@ function Loaded() {
           return (
             <Pressable key={t.id} onPress={() => setTab(t.id)} style={st.tab}>
               <View style={[st.tabIcon, active && st.tabIconActive]}>
-                <Icon name={t.icon} size={22} color={active ? colors.ink : '#6B7080'} strokeWidth={active ? 2 : 1.6} />
+                <Icon name={t.icon} size={24} color={active ? colors.ink : '#6B7080'} strokeWidth={active ? 2 : 1.6} />
               </View>
               <Text style={[st.tabLabel, active && { color: colors.ink, fontFamily: fonts.semi }]}>{t.label}</Text>
               {t.id === 'siparis' && offers + readyOrders > 0 && (
@@ -154,7 +142,6 @@ function Loaded() {
       <EventModal />
       <GameOverModal />
       <WinModal />
-      <MenuModal visible={menuOpen} onClose={() => setMenuOpen(false)} />
       <Toast />
     </SafeAreaView>
   );
@@ -186,13 +173,13 @@ function EventModal() {
 }
 
 /** İlk adımlar: oyuncunun o an yapması gereken tek şeyi söyler */
-function Tutorial({ state: s, tab, goTo }: { state: GameState; tab: string; goTo: (t: string) => void }) {
+function Tutorial({ state: s, tab, goTo }: { state: GameState; tab: TabId; goTo: (t: TabId) => void }) {
   const { dispatch } = useGame();
   if (s.tutorial.dismissed) return null;
   const accepted = s.orders.filter((o) => o.status === 'accepted');
   const ready = accepted.some((o) => readyForOrder(s, o.id) >= Math.ceil(o.quantity * 0.9));
   const needsCut = accepted.some((o) => orderCutQuantity(s, o) > 0 && !s.lots.some((l) => l.orderId === o.id));
-  let step: { n: number; text: string; tab?: string; done?: boolean };
+  let step: { n: number; text: string; tab?: TabId; done?: boolean };
   if (s.stats.ordersDelivered > 0) {
     step = { n: 5, text: 'İlk işi teslim ettin. Para çoğu zaman vadeli çekle gelir: Finans sekmesinde alacaklarını izle. Sıkışırsan çeki bankaya kırdırabilirsin ama limit var ve çek ödenmezse banka parayı geri ister. Ay sonunda kira ve maaş çıkar; kasa 30 gün ekside kalırsa atölye kapanır.', tab: 'finans', done: true };
   } else if (ready) {
@@ -242,48 +229,6 @@ function WinModal() {
   );
 }
 
-function MenuModal({ visible, onClose }: { visible: boolean; onClose: () => void }) {
-  const s = useGameState();
-  const { restart, dispatch } = useGame();
-  const [confirm, setConfirm] = useState(false);
-  useEffect(() => {
-    if (!visible) setConfirm(false);
-  }, [visible]);
-  return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={st.backdrop}>
-        <View style={st.sheet}>
-          <View style={st.tape} />
-          <Text style={st.evKicker}>{dateLabel(s.day)}</Text>
-          <Text style={st.evTitle}>{s.companyName}</Text>
-          <Muted>
-            {s.stats.ordersDelivered} sipariş teslim edildi · {s.goalsDone.length}/{GOALS.length} hedef tamam. Oyun her değişiklikte kendiliğinden kaydedilir.
-          </Muted>
-          <View style={{ gap: space(2), marginTop: space(4) }}>
-            <Button label="Oyuna dön" onPress={onClose} />
-            {s.tutorial.dismissed ? null : <Button kind="ghost" label="Rehberi kapat" onPress={() => dispatch({ type: 'dismissTutorial' })} />}
-            {confirm ? (
-              <>
-                <Text style={{ color: colors.bad, fontFamily: fonts.medium, fontSize: 14 }}>Bu atölye kapanacak ve yeni firma kurulunca kaydın silinecek. Emin misin?</Text>
-                <Button
-                  kind="bad"
-                  label="Evet, yeni oyun başlat"
-                  onPress={() => {
-                    onClose();
-                    restart();
-                  }}
-                />
-              </>
-            ) : (
-              <Button kind="bad" label="Yeni oyun" onPress={() => setConfirm(true)} />
-            )}
-          </View>
-        </View>
-      </View>
-    </Modal>
-  );
-}
-
 function GameOverModal() {
   const s = useGameState();
   const { restart } = useGame();
@@ -323,25 +268,22 @@ function Toast() {
 
 const st = StyleSheet.create({
   topbar: { paddingHorizontal: space(4), paddingTop: space(2), paddingBottom: space(2.5), backgroundColor: colors.primary, borderBottomWidth: 1.5, borderColor: colors.ink },
-  header: { paddingHorizontal: space(4), paddingTop: space(2), paddingBottom: space(1), backgroundColor: colors.card, borderBottomWidth: 1.5, borderColor: colors.ink },
+  header: { paddingHorizontal: space(4), paddingTop: space(2), paddingBottom: space(2), backgroundColor: colors.card, borderBottomWidth: 1.5, borderColor: colors.ink },
   company: { fontSize: 24, fontFamily: fonts.title, color: '#FFFFFF' },
   date: { fontSize: 12.5, color: '#CFF3EF', fontFamily: fonts.medium },
   tabbar: { flexDirection: 'row', borderTopWidth: 1.5, borderColor: colors.ink, backgroundColor: colors.card },
   tab: { flex: 1, alignItems: 'center', paddingTop: space(1.5), paddingBottom: space(1.5) },
-  tabIcon: { paddingHorizontal: 9, paddingVertical: 2, borderRadius: 12, borderWidth: 1.5, borderColor: 'transparent' },
+  tabIcon: { paddingHorizontal: 14, paddingVertical: 2, borderRadius: 12, borderWidth: 1.5, borderColor: 'transparent' },
   tabIconActive: { backgroundColor: colors.accent, borderColor: colors.ink },
-  tabLabel: { fontSize: 11.5, color: '#6B7080', marginTop: 1, fontFamily: fonts.medium },
-  badge: { position: 'absolute', top: 2, right: 2, backgroundColor: colors.bad, borderRadius: 9, minWidth: 18, paddingHorizontal: 4, alignItems: 'center', borderWidth: 1.5, borderColor: colors.ink },
+  tabLabel: { fontSize: 12.5, color: '#6B7080', marginTop: 1, fontFamily: fonts.medium },
+  badge: { position: 'absolute', top: 2, right: 8, backgroundColor: colors.bad, borderRadius: 9, minWidth: 18, paddingHorizontal: 4, alignItems: 'center', borderWidth: 1.5, borderColor: colors.ink },
   badgeText: { color: '#fff', fontSize: 11, fontFamily: fonts.semi },
   backdrop: { flex: 1, backgroundColor: 'rgba(16,18,28,0.68)', justifyContent: 'center', padding: space(5) },
-  sheet: { backgroundColor: colors.card, borderRadius: 12, padding: space(5), paddingTop: space(7), overflow: 'hidden', borderWidth: 1.5, borderBottomWidth: 5, borderColor: colors.ink },
+  sheet: { backgroundColor: colors.card, borderRadius: 12, padding: space(5), paddingTop: space(7), overflow: 'hidden', borderWidth: 1.5, borderBottomWidth: 5, borderColor: colors.ink, width: '100%', maxWidth: PHONE_MAX_WIDTH - 40, alignSelf: 'center' },
   tape: { position: 'absolute', top: 0, left: 0, right: 0, height: 12, backgroundColor: colors.accent, borderBottomWidth: 1.5, borderColor: colors.ink },
   evKicker: { color: colors.primary, fontFamily: fonts.semi, fontSize: 13 },
   evTitle: { fontSize: 30, lineHeight: 32, fontFamily: fonts.title, color: colors.ink, marginTop: space(1) },
   evText: { fontSize: 16, color: colors.ink, lineHeight: 24, marginTop: space(2), fontFamily: fonts.body },
-  mute: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center' },
-  sceneToggle: { alignItems: 'center', paddingVertical: 4, backgroundColor: colors.ink },
-  sceneToggleText: { fontSize: 12, color: '#FFFFFF', fontFamily: fonts.medium },
   goalStrip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space(4), paddingVertical: 6, backgroundColor: colors.accent, borderBottomWidth: 1.5, borderColor: colors.ink },
   goalText: { flex: 1, fontSize: 13.5, color: colors.ink, fontFamily: fonts.semi },
   tutorial: { backgroundColor: colors.primarySoft, borderBottomWidth: 1.5, borderColor: colors.ink, paddingHorizontal: space(4), paddingVertical: space(3) },

@@ -1,5 +1,5 @@
 import React from 'react';
-import { FlatList, Text, View } from 'react-native';
+import { FlatList, ScrollView, Text, View } from 'react-native';
 import { GOALS, formatTLShort } from '../../engine';
 import { Bar, Card, Muted, Pill, Row, styles as c } from '../components';
 import { useGameState } from '../GameContext';
@@ -41,19 +41,22 @@ function Goals() {
   );
 }
 
-export function HaberScreen() {
+/** `only`: hedef listesi mi, olay defteri mi */
+export function HaberScreen({ only }: { only: 'hedefler' | 'defter' }) {
   const s = useGameState();
+  if (only === 'hedefler') {
+    return (
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space(4) }}>
+        <Goals />
+      </ScrollView>
+    );
+  }
   return (
     <FlatList
+      showsVerticalScrollIndicator={false}
       contentContainerStyle={{ padding: space(4) }}
       data={s.log}
       keyExtractor={(_, i) => String(i)}
-      ListHeaderComponent={
-        <>
-          <Goals />
-          <Text style={[c.section, { marginBottom: space(1) }]}>Defter</Text>
-        </>
-      }
       renderItem={({ item }) => (
         <View style={{ flexDirection: 'row', paddingVertical: space(2), borderBottomWidth: 1, borderColor: colors.line }}>
           <Text style={[c.muted, { width: 44 }]}>G{item.day}</Text>

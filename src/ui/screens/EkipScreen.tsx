@@ -1,6 +1,6 @@
-import React from 'react';
-import { ScrollView, Text, View } from 'react-native';
-import { MACHINES, ROLE_NAMES, bonusCost, formatTL, formatTLShort, machineDefById, moraleTarget, trainingCost, wageRatio, workerMonthlyCost, facilityByLevel } from '../../engine';
+import React, { useState } from 'react';
+import { Pressable, ScrollView, Text, View } from 'react-native';
+import { MACHINES, ROLE_NAMES, bonusCost, formatTL, formatTLShort, machineDefById, moraleTarget, trainingCost, wageRatio, workerMonthlyCost, facilityByLevel, type Worker } from '../../engine';
 import { Bar, Button, Card, Muted, Pill, Row, styles } from '../components';
 import { useGame, useGameState } from '../GameContext';
 import { colors, fonts, space } from '../theme';
@@ -8,59 +8,26 @@ import { colors, fonts, space } from '../theme';
 export function EkipScreen() {
   const s = useGameState();
   const { dispatch } = useGame();
+  const [openId, setOpenId] = useState<string | null>(null);
 
   return (
-    <ScrollView contentContainerStyle={{ padding: space(4) }}>
-      <Card icon="people" title={`Ekip (${s.workers.length}/${facilityByLevel(s.facilityLevel).maxWorkers})`}>
-        <Muted>
-          Moral, maaşın piyasaya göre yerine bağlıdır: enflasyon ve artan beceri beklentiyi yükseltir, zam yapmazsan usta küser ve gider. Moral hem hızı hem defoyu etkiler.
-        </Muted>
-        <Row style={{ justifyContent: 'space-between', marginVertical: space(3) }}>
-          <Muted>Herkese bir kerelik prim: moral hemen yükselir, kalıcı değildir.</Muted>
-          <Button small kind="ghost" label={`Prim ver · ${formatTLShort(bonusCost(s))}`} onPress={() => dispatch({ type: 'giveBonus' })} />
-        </Row>
-        {s.workers.map((w) => {
-          const ratio = wageRatio(s, w);
-          const target = moraleTarget(s, w);
-          return (
-          <View key={w.id} style={{ marginBottom: space(4) }}>
-            <Row style={{ justifyContent: 'space-between' }}>
-              <Text style={styles.h}>{w.name}</Text>
-              <Row>
-                <Pill text={ROLE_NAMES[w.role]} />
-                {!w.insured && <Pill text="Sigortasız" tone="bad" />}
-              </Row>
-            </Row>
-            <Row style={{ marginTop: 3 }}>
-              <Text style={[styles.muted, { width: 52 }]}>Beceri</Text>
-              <Bar value={w.skill} color={colors.ink} />
-              <Text style={[styles.muted, { width: 52 }]}> Moral</Text>
-              <Bar value={w.morale} color={w.morale < 0.35 ? colors.bad : colors.good} />
-            </Row>
-            <Row style={{ justifyContent: 'space-between', marginTop: 4 }}>
-              <Muted>
-                Maaş {formatTL(w.wage)} · Maliyet {formatTL(workerMonthlyCost(w))}/ay
-              </Muted>
-              <Text style={{ fontSize: 13, fontFamily: fonts.medium, color: ratio < 0.93 ? colors.bad : ratio > 1.05 ? colors.good : colors.inkSoft }}>
-                {ratio < 0.93 ? `Piyasanın %${Math.round((1 - ratio) * 100)} altında` : ratio > 1.05 ? `Piyasanın %${Math.round((ratio - 1) * 100)} üstünde` : 'Piyasa maaşında'}
-                {target < w.morale - 0.1 ? ' · morali düşüyor' : target > w.morale + 0.1 ? ' · morali toparlıyor' : ''}
-              </Text>
-            </Row>
-            <Row style={{ marginTop: 6, flexWrap: 'wrap' }}>
-              <Button small kind="ghost" label="%10 zam" onPress={() => dispatch({ type: 'raiseWage', workerId: w.id })} />
-              <Button small kind="ghost" label={`Kurs · ${formatTLShort(trainingCost(s))}`} disabled={w.skill >= 0.9} onPress={() => dispatch({ type: 'trainWorker', workerId: w.id })} />
-              <Button small kind="ghost" label={w.insured ? 'Sigortadan çık' : 'Sigortala'} onPress={() => dispatch({ type: 'setInsured', workerId: w.id, insured: !w.insured })} />
-              <Button small kind="bad" label="Çıkar" onPress={() => dispatch({ type: 'fireWorker', workerId: w.id })} />
-            </Row>
-          </View>
-          );
-        })}
+    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space(4) }}>
+      <Card
+        icon="people"
+        title={`Ekip (${s.workers.length}/${facilityByLevel(s.facilityLevel).maxWorkers})`}
+        info="Moral, maaşın piyasaya göre yerine bağlıdır: enflasyon ve artan beceri beklentiyi yükseltir, zam yapmazsan usta küser ve gider. Moral hem hızı hem defoyu etkiler. Prim herkesin moralini hemen yükseltir ama kalıcı değildir."
+        right={<Button small kind="ghost" label={`Prim · ${formatTLShort(bonusCost(s))}`} onPress={() => dispatch({ type: 'giveBonus' })} />}
+      >
+        <Muted>Zam, kurs ve sigorta için bir çalışana dokun.</Muted>
+        <View style={{ height: space(2) }} />
+        {s.workers.map((w) => (
+          <WorkerRow key={w.id} w={w} open={openId === w.id} onToggle={() => setOpenId(openId === w.id ? null : w.id)} />
+        ))}
       </Card>
 
-      <Card icon="clipboard" title="İş arayanlar">
-        <Muted>Liste her hafta yenilenir.</Muted>
+      <Card icon="clipboard" title="İş arayanlar" info="Liste her hafta yenilenir.">
         {s.candidates.map((c, i) => (
-          <View key={c.id} style={{ marginTop: space(3) }}>
+          <View key={c.id} style={{ marginBottom: space(3) }}>
             <Row style={{ justifyContent: 'space-between' }}>
               <Text style={styles.h}>{c.name}</Text>
               <Pill text={ROLE_NAMES[c.role]} />
@@ -114,5 +81,54 @@ export function EkipScreen() {
         ))}
       </Card>
     </ScrollView>
+  );
+}
+
+/** Kapalıyken tek bakışlık özet; dokununca maaş ayrıntısı ve işlemler açılır */
+function WorkerRow({ w, open, onToggle }: { w: Worker; open: boolean; onToggle: () => void }) {
+  const s = useGameState();
+  const { dispatch } = useGame();
+  const ratio = wageRatio(s, w);
+  const target = moraleTarget(s, w);
+  const wageText = ratio < 0.93 ? `Piyasanın %${Math.round((1 - ratio) * 100)} altında` : ratio > 1.05 ? `Piyasanın %${Math.round((ratio - 1) * 100)} üstünde` : 'Piyasa maaşında';
+  const trend = target < w.morale - 0.1 ? ' · morali düşüyor' : target > w.morale + 0.1 ? ' · morali toparlıyor' : '';
+  return (
+    <View style={{ borderTopWidth: 1, borderColor: colors.line, paddingVertical: space(2.5) }}>
+      <Pressable onPress={onToggle} accessibilityRole="button" accessibilityState={{ expanded: open }}>
+        <Row style={{ justifyContent: 'space-between' }}>
+          <Text style={[styles.h, { flexShrink: 1 }]} numberOfLines={1}>
+            {w.name}
+          </Text>
+          <Row>
+            {!w.insured && <Pill text="Sigortasız" tone="bad" />}
+            {ratio < 0.93 && <Pill text="Maaşı düşük" tone="warn" />}
+            <Pill text={ROLE_NAMES[w.role]} />
+          </Row>
+        </Row>
+        <Row style={{ marginTop: 5 }}>
+          <Text style={[styles.muted, { width: 46 }]}>Beceri</Text>
+          <Bar value={w.skill} color={colors.ink} />
+          <Text style={[styles.muted, { width: 46, marginLeft: 6 }]}>Moral</Text>
+          <Bar value={w.morale} color={w.morale < 0.35 ? colors.bad : colors.good} />
+        </Row>
+      </Pressable>
+      {open && (
+        <View style={{ marginTop: space(2) }}>
+          <Muted>
+            Maaş {formatTL(w.wage)} · Maliyet {formatTL(workerMonthlyCost(w))}/ay
+          </Muted>
+          <Text style={{ fontSize: 13, fontFamily: fonts.medium, color: ratio < 0.93 ? colors.bad : ratio > 1.05 ? colors.good : colors.inkSoft }}>
+            {wageText}
+            {trend}
+          </Text>
+          <Row style={{ marginTop: 8, flexWrap: 'wrap' }}>
+            <Button small kind="ghost" label="%10 zam" onPress={() => dispatch({ type: 'raiseWage', workerId: w.id })} />
+            <Button small kind="ghost" label={`Kurs · ${formatTLShort(trainingCost(s))}`} disabled={w.skill >= 0.9} onPress={() => dispatch({ type: 'trainWorker', workerId: w.id })} />
+            <Button small kind="ghost" label={w.insured ? 'Sigortadan çık' : 'Sigortala'} onPress={() => dispatch({ type: 'setInsured', workerId: w.id, insured: !w.insured })} />
+            <Button small kind="bad" label="Çıkar" onPress={() => dispatch({ type: 'fireWorker', workerId: w.id })} />
+          </Row>
+        </View>
+      )}
+    </View>
   );
 }
