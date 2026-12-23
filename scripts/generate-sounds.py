@@ -1,6 +1,6 @@
 """Oyun seslerini fiziksel modellemeyle sentezler (telifsiz, harici dosya yok).
 
-Çalıştır:  pip install numpy scipy && python3 scripts/generate-sounds.py
+Çalıştır:  pip install numpy scipy && python3 scripts/generate-sounds.py [ses adı…]
 Çıktı:     assets/sounds/*.wav  (44.1 kHz, mono, 16-bit)
 
 Yaklaşım: metal/cam sesleri "modal sentez" (gerçek nesnenin uyumsuz rezonans
@@ -240,11 +240,145 @@ def cash():
     save('cash.wav', finish(room(x, 0.15), -23, fade_out=0.2))
 
 
+def step(name, seed, heel=1.0):
+    """Kaldırımda kösele ayakkabı: topuk tıkı, taban tok vuruşu, hafif kum sürtünmesi."""
+    r = np.random.default_rng(seed)
+    x = np.zeros(n(0.32))
+    t = tt(0.09)
+    thud = band(r.normal(0, 1, len(t)), 70, 420) * np.exp(-t * 55) + 0.6 * np.sin(2 * np.pi * 82 * t) * np.exp(-t * 60)
+    click = band(r.normal(0, 1, n(0.012)), 1400, 4200) * np.exp(-tt(0.012) * 420)
+    place(x, click, 0.004, 0.55 * heel)
+    place(x, thud, 0.008, 1.0)
+    # Taban yere yayılırken: ikinci, daha yumuşak temas
+    t2 = tt(0.07)
+    sole = band(r.normal(0, 1, len(t2)), 200, 1800) * np.exp(-t2 * 70)
+    place(x, sole, 0.07, 0.35)
+    grit = band(r.normal(0, 1, n(0.1)), 2500, 8000) * np.sin(np.pi * np.linspace(0, 1, n(0.1))) ** 2
+    place(x, grit, 0.06, 0.05)
+    save(name, finish(room(x, 0.1), -24, fade_out=0.08))
+
+
+def whoosh():
+    """Uzaydan yere iniş: yükselen hava uğultusu, sonda boğuk bir vuruşla kesilir."""
+    total = 4.9
+    t = tt(total)
+    x = np.zeros_like(t)
+    src = rng.normal(0, 1, len(t))
+    # Merkez frekansı yükselen dar bantlar: parça parça süzülüp çapraz geçirilir
+    seg = n(0.1)
+    for i in range(0, len(t) - seg, seg // 2):
+        ph = i / len(t)
+        f = 180 * (1 + ph * 9) ** 1.25
+        piece = band(src[i:i + seg], f * 0.6, min(f * 1.9, 15000)) * np.hanning(seg)
+        x[i:i + seg] += piece * (0.15 + ph ** 2.2)
+    rumble = lp(rng.normal(0, 1, len(t)), 90) * (t / total) ** 1.5 * 6
+    x += rumble
+    x *= np.minimum(1, (total - t) / 0.28)
+    t2 = tt(0.4)
+    place(x, np.sin(2 * np.pi * np.cumsum(55 + 60 * np.exp(-t2 * 25)) / SR) * np.exp(-t2 * 9), total - 0.42, 3.0)
+    save('whoosh.wav', finish(room(x, 0.12), -20, fade_in=0.2, fade_out=0.15))
+
+
+def pluck(freq, sec, bright=0.5, seed=0):
+    """Karplus-Strong telli çalgı (bağlama/ud arası). Çift tel için hafif akortsuz iki tel."""
+    r = np.random.default_rng(seed)
+    out = np.zeros(n(sec))
+    for det, g in [(1.0, 0.6), (1.004, 0.4)]:
+        period = int(round(SR / (freq * det)))
+        buf = lp(r.uniform(-1, 1, period), 1500 + 5000 * bright)
+        y = np.empty(n(sec))
+        damp = 0.996 - 0.002 * (freq / 600)
+        for i in range(len(y)):
+            j = i % period
+            y[i] = buf[j]
+            buf[j] = damp * 0.5 * (buf[j] + buf[(j + 1) % period])
+        out += y * g
+    return out
+
+
+def theme():
+    """Jenerik: Re hicaz ezgi, bağlama + bas + darbuka; ritmin ziline dikiş makinesi tıkırtısı."""
+    bpm = 104
+    beat = 60 / bpm
+    total = 16 * beat + 3.2
+    x = np.zeros(n(total))
+    N = {'D3': 146.83, 'G3': 196.0, 'A3': 220.0, 'D4': 293.66, 'Eb4': 311.13, 'F#4': 369.99, 'G4': 392.0,
+         'A4': 440.0, 'Bb4': 466.16, 'C5': 523.25, 'D5': 587.33, 'Eb5': 622.25, 'F#5': 739.99}
+    # (nota, vuruş) — dört ölçü; son nota uzar
+    melody = [
+        ('A4', 1), ('Bb4', .5), ('A4', .5), ('G4', .5), ('F#4', .5), ('G4', 1),
+        ('F#4', .5), ('Eb4', .5), ('D4', 1), ('Eb4', .5), ('F#4', .5), ('G4', 1),
+        ('A4', .5), ('Bb4', .5), ('C5', .5), ('D5', 1), ('C5', .5), ('Bb4', .5), ('A4', .5),
+        ('G4', .5), ('F#4', .5), ('Eb4', .5), ('F#4', .5), ('D4', 2),
+    ]
+    lead = np.zeros_like(x)
+    at, k = 0.0, 0
+    for name, beats in melody:
+        f = N[name]
+        dur = beats * beat
+        # Uzun notalarda mızrap tremolosu
+        hits = [0.0] if beats < 1 else list(np.arange(0, dur - 0.05, beat / 4))
+        if name == 'D4' and beats == 2:
+            hits = list(np.arange(0, dur, beat / 4))
+        for h in hits:
+            g = 1.0 if h == 0 else 0.55
+            place(lead, pluck(f, 1.2, 0.7, 100 + k), at + h, g)
+            place(lead, pluck(f * 2, 0.8, 0.9, 300 + k), at + h, g * 0.35)
+            k += 1
+        at += dur
+    # Bas: ölçü başlarında ve üçüncü vuruşta
+    bass = np.zeros_like(x)
+    for bar, (a, b) in enumerate([('D3', 'A3'), ('D3', 'G3'), ('D3', 'A3'), ('G3', 'D3')]):
+        place(bass, pluck(N[a] / 2, 1.6, 0.15, 500 + bar), bar * 4 * beat, 1.0)
+        place(bass, pluck(N[b] / 2, 1.2, 0.15, 520 + bar), (bar * 4 + 2.5) * beat, 0.8)
+    # Darbuka: düm tek . tek düm . tek .  (maksum)
+    def dum():
+        t = tt(0.25)
+        return np.sin(2 * np.pi * np.cumsum(60 + 70 * np.exp(-t * 30)) / SR) * np.exp(-t * 16) + band(rng.normal(0, 1, len(t)), 200, 900) * np.exp(-t * 90) * 0.4
+
+    def tek():
+        t = tt(0.09)
+        return modes([720, 1340, 2100], [0.03, 0.02, 0.012], [1, 0.6, 0.4], 0.09) + band(rng.normal(0, 1, len(t)), 2500, 7000) * np.exp(-t * 110) * 0.5
+
+    drums = np.zeros_like(x)
+    tick = band(rng.normal(0, 1, n(0.006)), 1800, 5200) * np.exp(-tt(0.006) * 900)
+    for bar in range(4):
+        for i, hit in enumerate(['D', 'T', '', 'T', 'D', '', 'T', '']):
+            at = (bar * 4 + i * 0.5) * beat
+            if hit == 'D':
+                place(drums, dum(), at, 1.0)
+            elif hit == 'T':
+                place(drums, tek(), at, 0.55)
+        # Makine tıkırtısı: on altılıklar
+        for s16 in range(16):
+            place(drums, tick, (bar * 4 + s16 * 0.25) * beat, 0.16 if s16 % 2 else 0.28)
+    # Kapanış: Re akoru tarama + düm
+    end = 16 * beat
+    for i, nm in enumerate(['D3', 'A3', 'D4', 'F#4', 'A4', 'D5']):
+        place(lead, pluck(N[nm], 3.0, 0.8, 900 + i), end + i * 0.022, 0.6)
+    place(drums, dum(), end, 1.2)
+    # Giriş vuruşu da aynı akorla
+    for i, nm in enumerate(['D3', 'A3', 'D4', 'A4']):
+        place(lead, pluck(N[nm], 1.5, 0.8, 950 + i), i * 0.02, 0.45)
+    mix = room(lead, 0.22, ) * 0.9 + bass * 0.9 + room(drums, 0.15) * 0.7
+    save('theme.wav', finish(mix, -19, fade_in=0.002, fade_out=1.2))
+
+
 if __name__ == '__main__':
+    import sys
+
     os.makedirs(OUT, exist_ok=True)
-    shutter()
-    fluorescent()
-    machines()
-    tea()
-    cash()
+    all_sounds = {
+        'shutter': shutter,
+        'fluorescent': fluorescent,
+        'machines': machines,
+        'tea': tea,
+        'cash': cash,
+        'step': lambda: (step('step1.wav', 11), step('step2.wav', 12, 0.7)),
+        'theme': theme,
+        'whoosh': whoosh,
+    }
+    # Argümansız: hepsi. Örnek: python3 scripts/generate-sounds.py step theme
+    for key in sys.argv[1:] or all_sounds:
+        all_sounds[key]()
     print('sesler yazıldı:', sorted(os.listdir(OUT)))
