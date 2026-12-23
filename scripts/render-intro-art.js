@@ -200,11 +200,11 @@ function hopscotch() {
 }
 
 function shoe(mirror = false) {
-  const W = 330, H = 900; // 110×300 birim, 3 kat
+  const W = 510, H = 1380; // 170×460 birim, 3 kat; ayakkabı 30 birim içeriden başlar, paça göze doğru genişler
   const upper = 'M52 10 C80 10 92 44 90 92 C89 128 86 152 82 176 L24 176 C18 150 14 124 14 92 C14 44 26 10 52 10 Z';
   const sole = 'M52 5 C85 5 97 43 95 92 C94 130 91 154 86 180 L20 180 C13 152 9 126 9 92 C9 43 21 5 52 5 Z';
-  const cuff = 'M8 152 C30 141 80 141 100 152 L110 300 L-2 300 Z';
-  return svg(W, H, `<g transform="${mirror ? 'translate(330 0) scale(-3 3)' : 'scale(3)'}">
+  const cuff = 'M8 152 C30 141 80 141 100 152 L134 460 L-26 460 Z';
+  return svg(W, H, `<g transform="${mirror ? 'translate(510 0) scale(-3 3)' : 'scale(3)'} translate(30 0)">
     <defs>
       <filter id="b4"><feGaussianBlur stdDeviation="4"/></filter><filter id="b2"><feGaussianBlur stdDeviation="2"/></filter><filter id="b1"><feGaussianBlur stdDeviation=".9"/></filter>
       <linearGradient id="lea" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8a5a35"/><stop offset=".35" stop-color="#7a4a28"/><stop offset="1" stop-color="#3f2413"/></linearGradient>
@@ -243,10 +243,11 @@ function shoe(mirror = false) {
     <!-- paça -->
     <path d="${cuff}" fill="url(#fab)"/>
     <g clip-path="url(#cc)">
-      <path d="M50 146 C52 200 50 250 51 300" stroke="#5a6690" stroke-width="2" opacity=".55" filter="url(#b1)" fill="none"/>
-      <path d="M56 146 C58 200 56 250 57 300" stroke="#000" stroke-width="4" opacity=".3" filter="url(#b2)" fill="none"/>
+      <path d="M50 146 C52 250 50 360 51 460" stroke="#5a6690" stroke-width="2" opacity=".55" filter="url(#b1)" fill="none"/>
+      <path d="M56 146 C58 250 56 360 57 460" stroke="#000" stroke-width="4" opacity=".3" filter="url(#b2)" fill="none"/>
       <path d="M8 160 C30 150 80 150 100 160" stroke="#0e1120" stroke-width="1.4" fill="none" opacity=".8"/>
-      <rect x="-2" y="140" width="114" height="160" filter="url(#weave)"/>
+      <rect x="-30" y="140" width="170" height="320" filter="url(#weave)"/>
+      <rect x="-30" y="300" width="170" height="160" fill="#000" opacity=".18"/>
     </g>
   </g>`);
 }

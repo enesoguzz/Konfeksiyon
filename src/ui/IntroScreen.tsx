@@ -57,7 +57,7 @@ const STEP_MS = 600;
 const LAND = 0.62; // adımın neresinde ayak yere basar
 const WALK_END = STEPS + 0.5; // son yarım adım: ayaklar yan yana gelir
 const STEP_UNITS = 150; // bir adımda zeminin kaydığı mesafe (zemin düzleminde)
-const TILT = 40; // zemin düzleminin eğimi (derece)
+const TILT = 13; // zemin düzleminin eğimi (derece): baş tam öne eğik, neredeyse tepeden bakış
 
 const PLASTER = '#D48B72';
 const SHUTTER = '#2E8E9C';
@@ -97,7 +97,7 @@ export function IntroScreen({ state, onDone }: { state: GameState; onDone: () =>
   const facadeW = doorW + space(10);
 
   // Baş eğikken yalnızca kaldırım görünür: cephenin tabanı ekranın üstünde, görüş dışında kalır.
-  const horizonY = -Math.round(height * 0.1);
+  const horizonY = -Math.round(height * 0.12);
   const groundH = height - horizonY;
   const lookShift = Math.max(0, height - streetH - horizonY);
 
@@ -248,9 +248,9 @@ export function IntroScreen({ state, onDone }: { state: GameState; onDone: () =>
       off.push(0);
       lift.push(0);
       return {
-        y: walk.interpolate({ inputRange: inp, outputRange: off.map((v) => -v * 40), extrapolate: 'clamp' }),
+        y: walk.interpolate({ inputRange: inp, outputRange: off.map((v) => -v * 46), extrapolate: 'clamp' }),
         // Öndeki ayak uzakta, küçük; havadaki ayak göze yakın, biraz büyük
-        s: walk.interpolate({ inputRange: inp, outputRange: off.map((v, i) => 1 - v * 0.09 + lift[i] * 0.05), extrapolate: 'clamp' }),
+        s: walk.interpolate({ inputRange: inp, outputRange: off.map((v, i) => 1 - v * 0.03 + lift[i] * 0.05), extrapolate: 'clamp' }),
       };
     };
     // Yere bakarken görünen jenerik yazısı: yürüyüş bitmeden silinir; çubuk adımlarla dolar
@@ -446,7 +446,11 @@ function Pavement({ width, height, scroll }: { width: number; height: number; sc
   const planeH = Math.round(height * 3);
   const travel = STEPS * STEP_UNITS;
   const stripH = planeH + travel;
-  const art = useMemo(() => <PavementArt w={planeW} h={stripH} door={travel + planeH * 0.87} />, [planeW, stripH, travel, planeH]);
+  const depth = height * 1.6; // perspektif uzaklığı
+  // Ekranın üst kenarına denk gelen zemin mesafesi: yürüyüş bitince kapı eşiği oraya yakın durur
+  const rad = (TILT * Math.PI) / 180;
+  const reach = height / (Math.cos(rad) - (height * Math.sin(rad)) / depth);
+  const art = useMemo(() => <PavementArt w={planeW} h={stripH} door={travel + reach * 0.86} />, [planeW, stripH, travel, reach]);
   return (
     <View style={[StyleSheet.absoluteFill, { overflow: 'hidden' }]}>
       <View
@@ -457,7 +461,7 @@ function Pavement({ width, height, scroll }: { width: number; height: number; sc
           width: planeW,
           height: planeH,
           transformOrigin: 'bottom',
-          transform: [{ perspective: height * 1.6 }, { rotateX: `${TILT}deg` }],
+          transform: [{ perspective: depth }, { rotateX: `${TILT}deg` }],
         }}
       >
         <Animated.View style={{ position: 'absolute', left: 0, top: -travel, width: planeW, height: stripH, transform: [{ translateY: scroll }] }}>{art}</Animated.View>
@@ -506,7 +510,7 @@ function PavementArt({ w, h, door }: { w: number; h: number; door: number }) {
   );
 }
 
-/** Patronun ayakkabısı ve paçası, yukarıdan. Paça ekranın altından çıkar. */
+/** Patronun ayakkabısı ve bacağı, dik yukarıdan. Bacak ekranın altından, göze doğru genişleyerek çıkar. */
 function Shoe({
   side,
   width,
@@ -518,13 +522,15 @@ function Shoe({
   y: Animated.AnimatedInterpolation<number>;
   scale: Animated.AnimatedInterpolation<number>;
 }) {
-  const w = Math.min(120, width * 0.27);
-  const h = (w * 300) / 110;
-  const gap = w * 0.16;
-  const left = side === 'left' ? width / 2 - gap - w : width / 2 + gap;
+  // Görsel 170×460 birim; ayakkabının kendisi 110 birim genişliğinde, ortada
+  const shoeW = Math.min(118, width * 0.26);
+  const w = (shoeW * 170) / 110;
+  const h = (shoeW * 460) / 110;
+  const gap = shoeW * 0.2;
+  const left = (side === 'left' ? width / 2 - gap - shoeW / 2 : width / 2 + gap + shoeW / 2) - w / 2;
   return (
-    // Ayakkabılar ekranın alt kenarına yaslanmaz: tarayıcı çubuğu ya da ana ekran çizgisi geride kalan ayağı örtmesin
-    <Animated.View style={{ position: 'absolute', left, bottom: 40 - h * 0.2, width: w, height: h, transform: [{ translateY: y }, { scale }] }}>
+    // Baş tam öne eğik: ayaklar görüşün ortasına yakın, bacaklar alttan (gözden) gelir
+    <Animated.View style={{ position: 'absolute', left, bottom: -35, width: w, height: h, transform: [{ translateY: y }, { scale }] }}>
       <Image source={side === 'right' ? ART.shoeRight : ART.shoe} style={{ width: w, height: h }} />
     </Animated.View>
   );
