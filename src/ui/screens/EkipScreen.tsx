@@ -43,7 +43,7 @@ export function EkipScreen() {
         ))}
       </Card>
 
-      <Card icon="gear" title="Makineler">
+      <Card icon="gear" title={`Makineler (${s.machines.length}/${facilityByLevel(s.facilityLevel).maxMachines})`}>
         {s.machines.map((m) => {
           const d = machineDefById(m.defId);
           const broken = m.brokenUntilDay !== undefined && m.brokenUntilDay > s.day;
