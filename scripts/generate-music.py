@@ -49,15 +49,15 @@ def band(x, lo, hi, order=2):
 
 
 # Perdeler: Re (D4) karar. Yarım ses sayısı + makam düzeltmesi (cent).
-SEMI = {'C': -2, 'C#': -1, 'D': 0, 'Eb': 1, 'E': 2, 'F': 3, 'F#': 4, 'G': 5, 'A': 7, 'Bb': 8, 'B': 9}
+SEMI = {'C': -2, 'C#': -1, 'D': 0, 'Eb': 1, 'E': 2, 'F': 3, 'F#': 4, 'G': 5, 'Ab': 6, 'A': 7, 'Bb': 8, 'B': 9}
 CENTS = {'Eb': 20, 'F#': -15, 'Bb': 10}
 D4 = 293.66
 
 
-def hz(name):
+def hz(name, cents=None):
     """'F#4' -> frekans. Oktav numarası Do'dan başlar (C4..B4)."""
     pc, octave = name[:-1], int(name[-1])
-    semi = SEMI[pc] + 12 * (octave - 4) + CENTS.get(pc, 0) / 100
+    semi = SEMI[pc] + 12 * (octave - 4) + (CENTS if cents is None else cents).get(pc, 0) / 100
     return D4 * 2 ** (semi / 12)
 
 
@@ -387,8 +387,322 @@ def bogazda_sabah():
     return mix.render()
 
 
+# ---------------------------------------------------------------- ek çalgılar
+
+def keman(notes):
+    """Keman: yaylı, kaydırmalı, geniş titreşimli. notes: [(frekans, süre sn, şiddet)] tek yay."""
+    total = sum(d for _, d, _ in notes)
+    N = n(total + 0.25)
+    freq = np.zeros(N)
+    amp = np.zeros(N)
+    i = 0
+    for f, d, v in notes:
+        m = n(d)
+        freq[i:i + m] = f
+        amp[i:i + m] = v
+        i += m
+    freq[i:] = notes[-1][0]
+    freq = np.exp(lp(np.log(freq), 14, order=1))
+    amp = lp(amp, 7, order=1)
+    t = np.arange(N) / SR
+    amp *= np.clip(t / 0.07, 0, 1) * np.clip((total + 0.2 - t) / 0.2, 0, 1)
+    vib = 1 + 0.008 * np.sin(2 * np.pi * 5.6 * t + rng.uniform(0, 6.28)) * np.clip((t - 0.2) / 0.5, 0, 1)
+    phase = 2 * np.pi * np.cumsum(freq * vib) / SR
+    tone = sum(np.sin(k * phase + 0.3 * k) / k for k in range(1, 13))
+    tone = lp(tone, 3600) + 0.35 * band(tone, 1900, 3100)
+    bow = band(rng.normal(0, 1, N), 1500, 6000) * 0.03
+    return (tone + bow) * amp * 0.3
+
+
+def baglama(f, dur, vel=1.0):
+    """Bağlama: madeni tel, yanında bir oktav pest tel; parlak ve tırnaklı."""
+    sec = dur + 0.5
+    x = np.zeros(n(sec))
+    for mult, cents, delay, g in ((1, -3, 0.0, 1.0), (1, 3, 0.004, 1.0), (0.5, 0, 0.008, 0.55)):
+        s = string(f * mult * 2 ** (cents / 1200), sec, 1.1, 0.12, pick=0.07, tone=4500 + 2500 * vel)
+        d = n(delay)
+        x[d:] += s[: len(x) - d] * g
+    return hp(damp(x, dur + 0.12, 0.1), 140) * vel * 0.55
+
+
+def bendir_dum(vel=1.0):
+    """Bendir: geniş kasnak, derin ve hışırtılı."""
+    t = tt(0.6)
+    f = 78 + 40 * np.exp(-t / 0.05)
+    body = np.sin(2 * np.pi * np.cumsum(f) / SR) * np.exp(-t / 0.2)
+    buzz = band(rng.normal(0, 1, len(t)), 180, 900) * np.exp(-t / 0.07) * 0.35
+    return (body + buzz) * vel
+
+
+def bendir_tek(vel=1.0):
+    t = tt(0.25)
+    ring = np.sin(2 * np.pi * 310 * t) * np.exp(-t / 0.05) + 0.5 * np.sin(2 * np.pi * 540 * t) * np.exp(-t / 0.03)
+    snap = band(rng.normal(0, 1, len(t)), 700, 3500) * np.exp(-t / 0.02)
+    return (ring * 0.6 + snap * 0.6) * vel
+
+
+class Song:
+    """Ölçü/sekizlik ızgarası üstünde parça kurmak için yardımcı."""
+
+    def __init__(self, eighth, per_bar, bars, cents, tail=2.6):
+        self.E, self.per_bar, self.bars, self.cents = eighth, per_bar, bars, cents
+        self.BAR = eighth * per_bar
+        self.mix = Mix(bars * self.BAR + tail)
+
+    def at(self, bar, pos):
+        return bar * self.BAR + pos * self.E
+
+    def f(self, name, octave=0):
+        return hz(name, self.cents) * 2 ** octave
+
+    @staticmethod
+    def human(v=1.0):
+        return rng.uniform(-0.007, 0.007), v * rng.uniform(0.88, 1.0)
+
+    def line(self, bar, phrase, voice, octave=0, gain=1.0, pan=0.5, wet=0.2, grace=False, trem=False, strong=4):
+        """Mızraplı ezgi. phrase: 'G4:2 A4:1 -:1' (perde:sekizlik); ölçü sınırını aşabilir."""
+        pos = 0.0
+        for tok in phrase.split():
+            name, d = tok.split(':')
+            d = float(d)
+            if name != '-':
+                f = self.f(name, octave)
+                dt, v = self.human(1.0 if pos % strong == 0 else 0.85)
+                t0 = self.at(bar, pos) + dt
+                if trem and d >= 3:
+                    self.mix.add(kanun_tremolo(f, d * self.E * 0.9, v), t0, gain, pan, wet)
+                else:
+                    if grace and d >= 2 and rng.random() < 0.6:
+                        self.mix.add(voice(f * 2 ** (1.6 / 12), 0.05, v * 0.6), t0 - 0.055, gain, pan, wet)
+                    self.mix.add(voice(f, d * self.E, v), t0, gain, pan, wet)
+            pos += d
+
+    def lines(self, bar, phrases, voice, **kw):
+        for i, ph in enumerate(phrases):
+            self.line(bar + i, ph, voice, **kw)
+
+    def breath(self, bar, phrases, voice=ney, octave=0, gain=1.0, pan=0.5, wet=0.45):
+        """Nefesli/yaylı ezgi: bağlı çalar, sus ('-') nefes ya da yay değişimidir."""
+        pos, cur, start = 0.0, [], 0.0
+
+        def flush():
+            if cur:
+                self.mix.add(voice(list(cur)), self.at(bar, start), gain, pan, wet)
+                cur.clear()
+
+        for tok in ' '.join(phrases).split():
+            name, d = tok.split(':')
+            d = float(d)
+            if name == '-':
+                flush()
+            else:
+                if not cur:
+                    start = pos
+                cur.append((self.f(name, octave), d * self.E, rng.uniform(0.85, 1.0)))
+            pos += d
+        flush()
+
+    def hits(self, bar, pattern, level=1.0, kit='darbuka', pan=0.56):
+        """pattern: 'D0 t2 k3.5' (vuruş + sekizlik konumu). D düm, t tek, k ka, z zil."""
+        for tok in pattern.split():
+            kind, pos = tok[0], float(tok[1:])
+            dt, v = self.human(level)
+            t0 = self.at(bar, pos) + dt
+            if kind == 'D':
+                self.mix.add(dum(v) if kit == 'darbuka' else bendir_dum(v), t0, 0.62, pan, 0.14)
+            elif kind == 't':
+                self.mix.add(tek(v) if kit == 'darbuka' else bendir_tek(v), t0, 0.38, pan, 0.14)
+            elif kind == 'k':
+                self.mix.add(tek(v * 0.55, ka=True), t0, 0.3, pan + 0.04, 0.14)
+            elif kind == 'z':
+                self.mix.add(zil(v), t0, 0.5, 0.3, 0.2)
+
+    def pluck(self, bar, pattern, voice=ud, gain=0.36, pan=0.45, wet=0.12, hold=1.6):
+        """Eşlik/bas: 'D3@0 A2@4' (perde@konum)."""
+        for tok in pattern.split():
+            name, pos = tok.split('@')
+            dt, v = self.human()
+            self.mix.add(voice(self.f(name), hold * self.E, v), self.at(bar, float(pos)) + dt, gain, pan, wet)
+
+    def drone(self, *names, level=1.0):
+        for i, name in enumerate(names):
+            self.mix.add(dem(self.f(name), self.bars * self.BAR + 2.4), 0, level * (1.0 if i == 0 else 0.45), 0.5, 0.3)
+
+
+# ---------------------------------------------------------------- parça 2
+
+def carsi_havasi():
+    """Çarşı Havası: 9/8 aksak (2+2+2+3), oynak. La kararlı Hüseyni; kalabalık çarşı, pazarlık, koşturmaca."""
+    s = Song(0.2, 9, 40, {'B': -40, 'F#': -20})
+    aksak = 'D0 k1 t2 k3 D4 k5 t6 t7 k8'
+    dolgu = 'D0 k1 t2 k3 D4 t5 t6 k6.5 t7 k7.5 t8 k8.5'
+    ziller = 'z0 z2 z4 z6 z7'
+    A = ['E4:2 E4:1 F#4:1 G4:2 F#4:1 E4:2',
+         'D4:2 E4:1 D4:1 C4:2 B3:1 C4:1 D4:1',
+         'E4:1 F#4:1 G4:1 F#4:1 E4:1 D4:1 C4:1 D4:1 E4:1',
+         'D4:1 C4:1 B3:2 A3:2 A3:3']
+    B = ['A4:2 G4:1 A4:1 B4:2 A4:1 G4:2',
+         'F#4:1 G4:1 A4:2 G4:1 F#4:1 E4:3',
+         'G4:2 F#4:1 E4:1 D4:1 E4:1 F#4:1 E4:1 D4:1',
+         'C4:1 D4:1 E4:1 D4:1 C4:1 B3:1 A3:3']
+    s.drone('A2', 'E3', level=0.8)
+
+    def backing(bar, k, level=1.0, zils=False, low='A2', high='E3'):
+        s.hits(bar, dolgu if k == 3 else aksak, level)
+        if zils:
+            s.hits(bar, ziller, 0.9)
+        s.pluck(bar, f'{low}@0 {high}@4 {low}@6', hold=1.8)
+
+    # Giriş: önce darbuka, sonra bas
+    for b in range(4):
+        s.hits(b, dolgu if b == 3 else aksak, 0.85 + 0.05 * b)
+        if b >= 2:
+            s.pluck(b, 'A2@0 E3@4 A2@6', hold=1.8)
+            s.hits(b, ziller, 0.7)
+    sections = [  # (ezgi, öndeki çalgı)
+        (A, 'ud'), (A, 'ud+kanun'), (B, 'keman'), (B, 'keman+kanun'),
+        (A, 'ud+kanun'), (A, 'hep'), (B, 'keman+kanun'), (B, 'hep'), (A, 'hep')]
+    for si, (mel, who) in enumerate(sections):
+        b0 = 4 + si * 4
+        for k in range(4):
+            backing(b0 + k, k, 1.0, zils=who != 'ud')
+        if who in ('ud', 'ud+kanun', 'hep'):
+            s.lines(b0, mel, ud, gain=1.2, pan=0.4, wet=0.16, grace=True, strong=2)
+        if who in ('ud+kanun', 'keman+kanun', 'hep'):
+            s.lines(b0, mel, kanun, octave=1, gain=0.42, pan=0.68, wet=0.28, strong=2)
+        if who in ('keman', 'keman+kanun', 'hep'):
+            for k in range(0, 4, 2):
+                s.breath(b0 + k, mel[k:k + 2], keman, gain=1.3 if who != 'hep' else 0.8, pan=0.55, wet=0.3)
+    return s.mix.render()
+
+
+# ---------------------------------------------------------------- parça 3
+
+def galatada_aksam():
+    """Galata'da Akşam: Sol Nihavend, ağır. Kemanla hüzünlü bir akşamüstü; ud kırık akorla eşlik eder."""
+    s = Song(0.42, 8, 22, {})
+    kirik = {
+        'Gm': 'G2@0 D3@1 G3@2 Bb3@3 D4@4 Bb3@5 G3@6 D3@7',
+        'Cm': 'C3@0 G3@1 C4@2 Eb4@3 G4@4 Eb4@5 C4@6 G3@7',
+        'D': 'D3@0 A3@1 D4@2 F#4@3 A4@4 F#4@5 D4@6 A3@7',
+    }
+    A = ['D5:3 C5:1 Bb4:2 A4:1 Bb4:1',
+         'C5:3 Bb4:1 A4:2 G4:2',
+         'A4:2 Bb4:1 A4:1 F#4:2 A4:2',
+         'G4:6 -:2',
+         'G4:1 A4:1 Bb4:1 C5:1 D5:3 Eb5:1',
+         'D5:1 C5:1 Eb5:2 D5:1 C5:1 Bb4:2',
+         'A4:1 Bb4:1 C5:1 Bb4:1 A4:1 G4:1 F#4:2',
+         'G4:6 -:2']
+    B = ['G5:3 F#5:1 G5:2 D5:2',
+         'Eb5:2 D5:1 C5:1 Eb5:2 D5:1 C5:1',
+         'D5:3 C5:1 Bb4:1 A4:1 F#4:1 A4:1',
+         'Bb4:2 A4:2 G4:3 -:1',
+         'C5:1 D5:1 Eb5:2 G5:2 Eb5:1 D5:1',
+         'D5:2 Bb4:1 C5:1 D5:3 -:1',
+         'Eb5:1 D5:1 C5:1 Bb4:1 A4:2 F#4:1 A4:1',
+         'G4:7 -:1']
+    chords = (['Gm', 'D'] + ['Gm', 'Cm', 'D', 'Gm', 'Gm', 'Cm', 'D', 'Gm']
+              + ['Gm', 'Cm', 'D', 'Gm', 'Cm', 'Gm', 'D', 'Gm'] + ['Gm', 'Cm', 'D', 'Gm'])
+    s.drone('G2', 'D3', level=0.8)
+    for b, ch in enumerate(chords):
+        s.pluck(b, kirik[ch], gain=0.62, pan=0.38, wet=0.22, hold=2.6)
+        if b >= 2:
+            s.hits(b, 'D0 t4 t6' if b % 4 != 1 else 'D0 t3 t4 t6', 0.7, kit='bendir')
+    for k in range(0, 8, 2):
+        s.breath(2 + k, A[k:k + 2], keman, gain=0.95, pan=0.56, wet=0.4)
+        s.breath(10 + k, B[k:k + 2], ney, gain=0.62, wet=0.5)
+    s.line(13, '-:5 D4:1 G4:1 Bb4:1', kanun, 0, 0.5, 0.68, 0.4)
+    s.line(15, '-:5 D5:1 Bb4:1 G4:1', kanun, 0, 0.5, 0.68, 0.4)
+    for k in range(0, 4, 2):
+        s.breath(18 + k, A[4 + k:6 + k], keman, gain=0.9, pan=0.56, wet=0.4)
+        s.breath(18 + k, A[4 + k:6 + k], ney, octave=1, gain=0.3, wet=0.5)
+    s.lines(18, A[4:], kanun, gain=0.4, pan=0.68, wet=0.35, trem=True)
+    return s.mix.render()
+
+
+# ---------------------------------------------------------------- parça 4
+
+def mesai_turkusu():
+    """Mesai Türküsü: Sol Rast, yürük. Bağlamayla neşeli bir iş havası; işler tıkırında."""
+    s = Song(0.24, 8, 38, {'B': -25, 'F#': -25})
+    usul = 'D0 t2 t3 D4 k5 t6 k7'
+    dolgu = 'D0 t2 t3 D4 t5 t6 k6.5 t7 k7.5'
+    tezene = 'G3@0 D4@2 G3@3 D4@4 G3@6 D4@7'  # bağlamada alt tellerle ritim
+    A = ['G4:1 A4:1 B4:2 B4:1 C5:1 D5:2',
+         'D5:1 E5:1 D5:1 C5:1 B4:2 A4:2',
+         'C5:1 B4:1 A4:1 B4:1 C5:1 D5:1 C5:1 B4:1',
+         'A4:1 B4:1 A4:1 G4:1 G4:4']
+    B = ['D5:2 D5:1 E5:1 F#5:2 E5:1 D5:1',
+         'G5:2 F#5:1 E5:1 D5:4',
+         'E5:1 D5:1 C5:1 B4:1 C5:1 D5:1 E5:1 D5:1',
+         'C5:1 B4:1 A4:1 B4:1 G4:4']
+    s.drone('G2', 'D3', level=0.7)
+    for b in range(2):
+        s.pluck(b, tezene, baglama, gain=0.6, pan=0.42, wet=0.15, hold=0.9)
+        s.hits(b, usul if b == 0 else dolgu, 0.8)
+    sections = [(A, 'saz'), (A, 'saz+zil'), (B, 'kanun'), (B, 'saz+kanun'),
+                (A, 'saz+keman'), (A, 'hep'), (B, 'ney'), (B, 'hep'), (A, 'hep')]
+    for si, (mel, who) in enumerate(sections):
+        b0 = 2 + si * 4
+        for k in range(4):
+            s.hits(b0 + k, dolgu if k == 3 else usul, 1.0)
+            if who != 'saz':
+                s.hits(b0 + k, 'z0 z4 z6', 0.45)
+            s.pluck(b0 + k, 'G2@0 D3@4 G2@6', hold=1.8)
+            if who in ('kanun', 'ney'):
+                s.pluck(b0 + k, tezene, baglama, gain=0.45, pan=0.42, wet=0.15, hold=0.9)
+        if who in ('saz', 'saz+zil', 'saz+kanun', 'saz+keman', 'hep'):
+            s.lines(b0, mel, baglama, octave=-1 if mel is B else 0, gain=1.15, pan=0.42, wet=0.16, grace=True)
+        if who in ('kanun', 'saz+kanun', 'hep'):
+            s.lines(b0, mel, kanun, gain=0.75 if who == 'kanun' else 0.45, pan=0.68, wet=0.28, trem=True)
+        if who in ('saz+keman', 'hep'):
+            for k in range(0, 4, 2):
+                s.breath(b0 + k, mel[k:k + 2], keman, gain=0.5, pan=0.56, wet=0.3)
+        if who == 'ney':
+            for k in range(0, 4, 2):
+                s.breath(b0 + k, mel[k:k + 2], ney, gain=0.62, wet=0.4)
+    return s.mix.render()
+
+
+# ---------------------------------------------------------------- parça 5
+
+def gece_vardiyasi():
+    """Gece Vardiyası: Re Uşşak, 10/8 aksak semai, çok sakin. Gece yarısı boş sokak, tek ışık atölyede."""
+    s = Song(0.36, 10, 22, {'E': -45})
+    semai = 'D0 t3 D5 D6 t8'
+    A = ['A4:4 G4:1 A4:1 Bb4:2 A4:2',
+         'G4:3 F4:1 G4:2 A4:2 G4:2',
+         'F4:2 G4:1 F4:1 E4:2 F4:2 G4:2',
+         'F4:2 E4:2 D4:5 -:1']
+    B = ['D5:3 C5:1 D5:2 C5:2 Bb4:2',
+         'C5:2 Bb4:1 A4:1 Bb4:2 A4:3 -:1',
+         'G4:2 A4:1 Bb4:1 A4:2 G4:2 F4:2',
+         'G4:2 F4:1 E4:1 D4:5 -:1']
+    s.drone('D2', 'A2', level=0.9)
+    s.lines(0, ['D4:2 A4:2 D5:3 A4:3', 'G4:2 F4:2 E4:2 D4:4'], kanun, gain=0.75, pan=0.66, wet=0.45, trem=True, strong=5)
+    for b in range(2, 22):
+        s.hits(b, semai, 0.5, kit='bendir')
+        s.pluck(b, 'D3@0 A2@5', gain=0.4, hold=3.0, wet=0.2)
+    for k in range(0, 4, 2):
+        s.breath(2 + k, A[k:k + 2], ney, gain=0.7, wet=0.55)
+        s.breath(6 + k, A[k:k + 2], ney, gain=0.7, wet=0.55)
+        s.breath(14 + k, B[k:k + 2], ney, gain=0.5, wet=0.55)
+        s.breath(18 + k, A[k:k + 2], ney, gain=0.7, wet=0.55)
+    s.lines(6, A, ud, octave=-1, gain=0.7, pan=0.4, wet=0.25, grace=True, strong=5)
+    s.lines(10, B, kanun, gain=1.3, pan=0.66, wet=0.45, trem=True, strong=5)
+    s.lines(14, B, kanun, gain=0.8, pan=0.66, wet=0.45, trem=True, strong=5)
+    s.lines(18, A, kanun, octave=1, gain=0.35, pan=0.66, wet=0.45, trem=True, strong=5)
+    s.lines(18, A, ud, octave=-1, gain=0.65, pan=0.4, wet=0.25, strong=5)
+    return s.mix.render()
+
+
 TRACKS = {
     'bogazda-sabah': bogazda_sabah,
+    'carsi-havasi': carsi_havasi,
+    'galatada-aksam': galatada_aksam,
+    'mesai-turkusu': mesai_turkusu,
+    'gece-vardiyasi': gece_vardiyasi,
 }
 
 
@@ -416,4 +730,5 @@ def save(name, x):
 if __name__ == '__main__':
     wanted = sys.argv[1:] or list(TRACKS)
     for key in wanted:
+        rng = np.random.default_rng(1453)  # her parça sıradan bağımsız, hep aynı çıksın
         save(key, TRACKS[key]())

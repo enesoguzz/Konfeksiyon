@@ -20,7 +20,13 @@ export type SoundName = keyof typeof SOURCES;
  * Parçalar scripts/generate-music.py ile sentezlendi (özgün, telifsiz).
  * Yeni parça eklemek için dosyayı assets/music altına koyup buraya yazmak yeter.
  */
-const MUSIC = [require('../../assets/music/bogazda-sabah.mp3')];
+const MUSIC = [
+  require('../../assets/music/bogazda-sabah.mp3'),
+  require('../../assets/music/carsi-havasi.mp3'),
+  require('../../assets/music/galatada-aksam.mp3'),
+  require('../../assets/music/mesai-turkusu.mp3'),
+  require('../../assets/music/gece-vardiyasi.mp3'),
+];
 const MUSIC_VOLUME = 0.55;
 
 const players: Partial<Record<SoundName, AudioPlayer>> = {};
