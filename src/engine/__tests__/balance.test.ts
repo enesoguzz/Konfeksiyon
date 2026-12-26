@@ -1,3 +1,4 @@
+import { SAVE_VERSION } from '../index';
 import { describe, expect, it } from 'vitest';
 import {
   GOALS,
@@ -209,7 +210,7 @@ describe('hedefler, vergi, kayıt', () => {
     const { goalsDone, investments, overtime, taxMark, tutorial, alertSeq, ...old } = fresh;
     void [goalsDone, investments, overtime, taxMark, tutorial, alertSeq];
     const migrated = migrate({ ...old, version: 2, stats: { totalRevenue: 500, totalExpenses: 100, unitsProduced: 0, ordersDelivered: 0, ordersLate: 0, badDebt: 0, ledger: {} } });
-    expect(migrated.version).toBe(4);
+    expect(migrated.version).toBe(SAVE_VERSION);
     expect(migrated.goalsDone).toEqual([]);
     expect(migrated.taxMark).toBe(400);
     expect(migrated.tutorial.dismissed).toBe(true);

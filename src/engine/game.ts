@@ -11,6 +11,7 @@ import {
   productById,
 } from './data/catalog';
 import { INVESTMENTS } from './data/investments';
+import { DEFAULT_MOTTO, DEFAULT_PROFILE, MOTTO_MAX, NAME_MAX, OWNER_MAX, SIGN_COLORS, WALL_PAINTS } from './data/profile';
 import { BRAND_LAUNCH_COST, BRAND_MIN_LEVEL, SITES, siteDefById } from './data/sites';
 import { checkGoals, upgradeRequirements } from './goals';
 import { rollRandomEvent, resolveEvent, scheduledEvents } from './events';
@@ -38,7 +39,7 @@ import { OUTSOURCE_MIN_LEVEL, OUTSOURCE_SITE, outsourceDays, outsourceUnitCost, 
 import type { Action, ActionResult, GameState } from './types';
 import { dailyWorkerDrift, expectedWage, makeWorker, maybeQuit, refreshCandidates } from './workers';
 
-export const SAVE_VERSION = 4;
+export const SAVE_VERSION = 5;
 export const DEFAULT_COMPANY_NAME = 'Kardeşler Konfeksiyon';
 
 export interface NewGameOptions {
@@ -58,6 +59,7 @@ export function newGame(opts: NewGameOptions = {}): GameState {
     rngState: seed,
     day: 1,
     companyName: opts.companyName?.trim() || DEFAULT_COMPANY_NAME,
+    profile: { ...DEFAULT_PROFILE },
     cash: 750_000,
     reputation: 0.3,
     facilityLevel: 1,
@@ -343,6 +345,25 @@ export function applyAction(state: GameState, action: Action): ActionResult {
 
     case 'dismissTutorial': {
       s.tutorial.dismissed = true;
+      return done();
+    }
+
+    case 'setProfile': {
+      if (action.companyName !== undefined) {
+        const name = action.companyName.trim().slice(0, NAME_MAX);
+        if (!name) return fail(state, 'Tabela boş kalmasın.');
+        s.companyName = name;
+      }
+      if (action.ownerName !== undefined) s.profile.ownerName = action.ownerName.trim().slice(0, OWNER_MAX);
+      if (action.wall !== undefined) {
+        if (!WALL_PAINTS.some((w) => w.id === action.wall)) return fail(state, 'Böyle bir boya yok.');
+        s.profile.wall = action.wall;
+      }
+      if (action.sign !== undefined) {
+        if (!SIGN_COLORS.some((c) => c.id === action.sign)) return fail(state, 'Böyle bir levha yok.');
+        s.profile.sign = action.sign;
+      }
+      if (action.motto !== undefined) s.profile.motto = action.motto.trim().slice(0, MOTTO_MAX).toLocaleUpperCase('tr-TR') || DEFAULT_MOTTO;
       return done();
     }
 

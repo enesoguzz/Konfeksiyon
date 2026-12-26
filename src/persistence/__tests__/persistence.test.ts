@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { advanceDays, newGame } from '../../engine';
+import { DEFAULT_PROFILE, advanceDays, newGame } from '../../engine';
+import { migrate } from '../migrations';
 import { MemoryRepository } from '../MemoryRepository';
 
 describe('kayıt katmanı', () => {
@@ -13,5 +14,12 @@ describe('kayıt katmanı', () => {
     expect(list[0]).toMatchObject({ slot: 'ana', day: s.day });
     await repo.remove('ana');
     expect(await repo.load('ana')).toBeNull();
+  });
+
+  it('eski kayıt (sürüm 4) profil alanıyla yüklenir', async () => {
+    const { profile: _p, ...old } = newGame({ seed: 3 });
+    const loaded = migrate({ ...old, version: 4 });
+    expect(loaded.version).toBe(5);
+    expect(loaded.profile).toEqual(DEFAULT_PROFILE);
   });
 });

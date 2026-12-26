@@ -1,4 +1,4 @@
-import { SAVE_VERSION, type GameState } from '../engine';
+import { DEFAULT_PROFILE, SAVE_VERSION, type GameState } from '../engine';
 
 /**
  * Kayıt sürümü değiştikçe eski kayıtları yeni şemaya taşır.
@@ -45,6 +45,8 @@ const MIGRATIONS: Record<number, Migration> = {
     siteIssueDay: 0,
     version: 4,
   }),
+  // 4 → 5: profil (patron adı, atölye boyası, levha)
+  4: (raw) => ({ ...raw, profile: { ...DEFAULT_PROFILE }, version: 5 }),
 };
 
 export function migrate(raw: unknown): GameState {
