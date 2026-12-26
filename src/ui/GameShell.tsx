@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { ActivityIndicator, BackHandler, Modal, Pressable, StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { GOALS, dateLabel, isSiteIssue, formatTLShort, nextGoal, orderCutQuantity, readyForOrder, type GameState } from '../engine';
-import { Bar, Button, Muted, Row, Stat } from './components';
+import { Button, Muted, Row, Stat } from './components';
 import { useGame, useGameState } from './GameContext';
 import { Icon, type IconName } from './icons';
 import { PHONE_MAX_WIDTH } from './mobileWeb';
@@ -72,8 +72,6 @@ function Loaded() {
   const goal = nextGoal(s);
   const Active = TABS.find((t) => t.id === tab)!.C;
   const offers = s.orders.filter((o) => o.status === 'offered').length;
-  const openRecv = s.receivables.filter((r) => r.status === 'open').reduce((a, r) => a + r.amount, 0);
-  const sector = s.market.sectorIndex;
 
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: colors.bg }} edges={['top', 'bottom']}>
@@ -92,25 +90,19 @@ function Loaded() {
         </Row>
       </View>
       <View style={st.header}>
-        <Row style={{ alignItems: 'flex-start' }}>
+        <Row style={{ alignItems: 'center' }}>
           <Stat label="Kasa" value={formatTLShort(s.cash)} tone={s.cash < 0 ? 'bad' : undefined} />
-          <Stat label="Alacak" value={formatTLShort(openRecv)} />
           <Stat label="İtibar" value={`%${Math.round(s.reputation * 100)}`} />
-          <Stat label="Piyasa" value={sector > 1.1 ? 'Canlı' : sector < 0.85 ? 'Durgun' : 'Normal'} tone={sector < 0.85 ? 'bad' : sector > 1.1 ? 'good' : undefined} />
+          {goal && (
+            <Pressable onPress={() => openFirma('hedefler')} hitSlop={8} style={st.goalChip} accessibilityRole="button" accessibilityLabel={`Hedef ${s.goalsDone.length + 1}/${GOALS.length}: ${goal.text}`}>
+              <Icon name="star" size={16} color={colors.ink} strokeWidth={2.2} />
+              <Text style={st.goalText}>
+                {s.goalsDone.length + 1}/{GOALS.length}
+              </Text>
+            </Pressable>
+          )}
         </Row>
       </View>
-
-      {goal && (
-        <Pressable onPress={() => openFirma('hedefler')} style={st.goalStrip}>
-          <Icon name="star" size={15} color={colors.ink} strokeWidth={2.2} />
-          <Text style={st.goalText} numberOfLines={1}>
-            Hedef {s.goalsDone.length + 1}/{GOALS.length}: {goal.text}
-          </Text>
-          <View style={{ width: 54 }}>
-            <Bar value={goal.progress(s)[0] / goal.progress(s)[1]} color={colors.ink} height={7} />
-          </View>
-        </Pressable>
-      )}
 
       <Tutorial state={s} tab={tab} goTo={setTab} />
 
@@ -284,8 +276,8 @@ const st = StyleSheet.create({
   evKicker: { color: colors.primary, fontFamily: fonts.semi, fontSize: 13 },
   evTitle: { fontSize: 30, lineHeight: 32, fontFamily: fonts.title, color: colors.ink, marginTop: space(1) },
   evText: { fontSize: 16, color: colors.ink, lineHeight: 24, marginTop: space(2), fontFamily: fonts.body },
-  goalStrip: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: space(4), paddingVertical: 6, backgroundColor: colors.accent, borderBottomWidth: 1.5, borderColor: colors.ink },
-  goalText: { flex: 1, fontSize: 13.5, color: colors.ink, fontFamily: fonts.semi },
+  goalChip: { flexDirection: 'row', alignItems: 'center', gap: 5, minHeight: 38, paddingHorizontal: space(3), borderRadius: 19, backgroundColor: colors.accent, borderWidth: 1.5, borderColor: colors.ink },
+  goalText: { fontSize: 14, color: colors.ink, fontFamily: fonts.semi },
   tutorial: { backgroundColor: colors.primarySoft, borderBottomWidth: 1.5, borderColor: colors.ink, paddingHorizontal: space(4), paddingVertical: space(3) },
   tutorialKicker: { fontSize: 12, fontFamily: fonts.semi, color: colors.primary },
   tutorialText: { fontSize: 15, lineHeight: 21, fontFamily: fonts.body, color: colors.ink, marginTop: 2 },

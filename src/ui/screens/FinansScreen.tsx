@@ -53,10 +53,15 @@ export function FinansScreen() {
   const fUsed = factoredOutstanding(s);
   const profit = taxableProfit(s);
   const taxIn = TAX_PERIOD_DAYS - (s.day % TAX_PERIOD_DAYS);
+  const openTotal = open.reduce((a, r) => a + r.amount, 0);
+  const sector = s.market.sectorIndex;
 
   return (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space(4) }}>
       <Card icon="cheque" title={`Alacaklar (${mine.length})`} info="Çek kırdırma limiti tesis ve itibarla büyür. Kırdırdığın çek vadesinde ödenmezse banka gecikme faizi keser; çek batarsa paranın tamamını geri alır. Müşteri vadesinde öderse limit yeniden açılır.">
+        <Row style={{ alignItems: 'flex-start', marginBottom: space(1) }}>
+          <Stat label="Toplam alacak" value={formatTLShort(openTotal)} />
+        </Row>
         <Muted>
           Çek kırdırma limiti {formatTLShort(fLimit)} · kullanılan {formatTLShort(fUsed)}
         </Muted>
@@ -135,6 +140,7 @@ export function FinansScreen() {
 
       <Card icon="chart" title="Piyasa">
         <Row style={{ alignItems: 'flex-start' }}>
+          <Stat label="Sektör" value={sector > 1.1 ? 'Canlı' : sector < 0.85 ? 'Durgun' : 'Normal'} tone={sector < 0.85 ? 'bad' : sector > 1.1 ? 'good' : undefined} />
           <Stat label="Dolar" value={`₺${s.market.usdTry.toFixed(2)}`} />
           <Stat label="Aylık enflasyon" value={`%${(s.market.monthlyInflation * 100).toFixed(1)}`} />
         </Row>

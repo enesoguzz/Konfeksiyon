@@ -1,5 +1,5 @@
-import React from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import React, { useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import {
   FACILITY_LEVELS,
   INVESTMENTS,
@@ -53,60 +53,20 @@ export function AtolyeScreen() {
 function Uretim() {
   const s = useGameState();
   const { dispatch } = useGame();
-  const cap = stageCapacity(s);
-  const facility = facilityByLevel(s.facilityLevel);
-  const maxCap = Math.max(...STAGES.map((st) => cap[st]), 1);
   const available = PRODUCTS.filter((p) => p.minLevel <= s.facilityLevel);
 
   return (
     <ScrollView showsVerticalScrollIndicator={false}>
       <WorkshopScene state={s} closeUp />
+      <View style={local.overtime}>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.h}>Fazla mesai {s.overtime ? 'açık' : 'kapalı'}</Text>
+          <Muted>Günlük gider {formatTL(dailyOverhead(s))}</Muted>
+        </View>
+        <Button small kind={s.overtime ? 'bad' : 'ghost'} label={s.overtime ? 'Mesaiyi bitir' : 'Mesaiye bırak'} onPress={() => dispatch({ type: 'setOvertime', on: !s.overtime })} />
+      </View>
       <View style={{ padding: space(4) }}>
-      <Card icon="building" title={facility.name} right={<Pill text={`Seviye ${s.facilityLevel}`} tone="accent" />} info={`${facility.description} Fazla mesai kapasiteyi %25 artırır; mesai ücreti günlük gidere biner, moral düşer, defo artar. Sıkışık işte aç, iş bitince kapat.`}>
-        <Row>
-          <Stat label="Çalışan" value={`${s.workers.length}/${facility.maxWorkers}`} />
-          <Stat label="Makine" value={`${s.machines.length}/${facility.maxMachines}`} />
-          <Stat label="Defo oranı" value={`%${(defectRate(s) * 100).toFixed(1)}`} tone={defectRate(s) > 0.06 ? 'warn' : undefined} />
-        </Row>
-        <Row style={{ justifyContent: 'space-between', marginTop: space(3) }}>
-          <View style={{ flex: 1 }}>
-            <Text style={styles.h}>Fazla mesai {s.overtime ? 'açık' : 'kapalı'}</Text>
-            <Muted>Günlük gider {formatTL(dailyOverhead(s))}</Muted>
-          </View>
-          <Button small kind={s.overtime ? 'bad' : 'ghost'} label={s.overtime ? 'Mesaiyi bitir' : 'Mesaiye bırak'} onPress={() => dispatch({ type: 'setOvertime', on: !s.overtime })} />
-        </Row>
-      </Card>
-
-      <Card icon="machine" title="Üretim hattı" info="Kumaş kesilir, dikilir, ütülenir, paketlenir ve depoya iner. Bandın durduğu yer işin tıkandığı yerdir. Çubuklar her aşamanın günlük kapasitesini gösterir.">
-        <ProductionLine state={s} />
-        <View style={{ height: space(3) }} />
-        {STAGES.map((st) => {
-          const wip = s.lots.reduce((a, l) => a + l.queue[st], 0);
-          const workers = s.workers.filter((w) => w.role === st).length;
-          const seats = s.machines
-            .filter((m) => MACHINES.find((d) => d.id === m.defId)?.stage === st)
-            .reduce((a, m) => a + (MACHINES.find((d) => d.id === m.defId)?.seats ?? 0), 0);
-          return (
-            <View key={st} style={{ marginBottom: space(3) }}>
-              <Row style={{ justifyContent: 'space-between' }}>
-                <Text style={styles.h}>{STAGE_NAMES[st]}</Text>
-                <Muted>
-                  {workers} kişi · {seats} istasyon · bekleyen {wip}
-                </Muted>
-              </Row>
-              <Row style={{ marginTop: 4 }}>
-                <Bar value={cap[st] / maxCap} color={colors.stage[st]} height={10} />
-                <Text style={[styles.muted, { width: 70, textAlign: 'right' }]}>{Math.round(cap[st])} dk</Text>
-              </Row>
-              {workers > seats && <Text style={{ color: colors.warn, fontSize: 13, fontFamily: fonts.medium }}>{workers - seats} işçi makine bekliyor</Text>}
-            </View>
-          );
-        })}
-        <Muted>
-          Günlük tahmini çıktı:{' '}
-          {available.map((p) => `${p.name} ${estimatedDailyOutput(s, p.id)}`).join(' · ')}
-        </Muted>
-      </Card>
+      <LineSummary />
 
       {s.lots.length > 0 && (
         <Card icon="scissors" title="Hattaki partiler">
@@ -177,14 +137,98 @@ function Uretim() {
   );
 }
 
+/** Hattın tek satırlık özeti: her aşamada bekleyen iş. Dokununca bant ve kapasite ayrıntısı açılır. */
+function LineSummary() {
+  const s = useGameState();
+  const [open, setOpen] = useState(false);
+  const cap = stageCapacity(s);
+  const maxCap = Math.max(...STAGES.map((st) => cap[st]), 1);
+  const available = PRODUCTS.filter((p) => p.minLevel <= s.facilityLevel);
+  const halted = s.productionHaltedUntil !== undefined && s.productionHaltedUntil >= s.day;
+  const info = STAGES.map((st) => {
+    const wip = s.lots.reduce((a, l) => a + l.queue[st], 0);
+    const workers = s.workers.filter((w) => w.role === st).length;
+    const defs = s.machines.map((m) => ({ m, d: MACHINES.find((x) => x.id === m.defId) })).filter((x) => x.d?.stage === st);
+    const seats = defs.reduce((a, x) => a + (x.d?.seats ?? 0), 0);
+    const working = defs.filter((x) => !(x.m.brokenUntilDay !== undefined && x.m.brokenUntilDay > s.day)).reduce((a, x) => a + (x.d?.seats ?? 0), 0);
+    const stopped = halted ? 'elektrik yok' : working === 0 ? 'makine yok' : workers === 0 ? 'işçi yok' : undefined;
+    return { st, wip, workers, seats, stopped };
+  });
+  // Kesim kuyruğu yeni açılan iştir; tıkanma dikim ya da ütü önünde birikir
+  const worst = info[1].wip >= info[2].wip ? info[1] : info[2];
+  const bottleneck = worst.wip > 150 ? worst.st : undefined;
+  const goods = Object.values(s.stock.good).reduce((a, b) => a + b, 0) + s.lots.reduce((a, l) => a + l.done, 0);
+  const defect = defectRate(s);
+  const num = (n: number) => Math.round(n).toLocaleString('tr-TR');
+
+  return (
+    <View style={[styles.card, { padding: 0 }]}>
+      <Pressable onPress={() => setOpen((v) => !v)} accessibilityRole="button" accessibilityState={{ expanded: open }} accessibilityLabel="Üretim hattı ayrıntısı" style={local.summary}>
+        {info.map((x) => (
+          <View key={x.st} style={local.cell}>
+            <Text style={local.cellLabel}>{x.st === 'finishing' ? 'Ütü' : STAGE_NAMES[x.st]}</Text>
+            <Text style={[local.cellValue, { color: x.stopped ? colors.bad : bottleneck === x.st ? colors.warn : colors.ink }]} numberOfLines={1} adjustsFontSizeToFit>
+              {x.stopped && x.wip > 0 ? 'Durdu' : num(x.wip)}
+            </Text>
+          </View>
+        ))}
+        <View style={local.cell}>
+          <Text style={local.cellLabel}>Depo</Text>
+          <Text style={local.cellValue} numberOfLines={1} adjustsFontSizeToFit>
+            {num(goods)}
+          </Text>
+        </View>
+        <Text style={local.chevron}>{open ? '−' : '+'}</Text>
+      </Pressable>
+      {open && (
+        <View style={{ padding: space(4), paddingTop: 0 }}>
+          <ProductionLine state={s} />
+          <View style={{ height: space(3) }} />
+          {info.map((x) => (
+            <View key={x.st} style={{ marginBottom: space(3) }}>
+              <Row style={{ justifyContent: 'space-between' }}>
+                <Text style={styles.h}>{STAGE_NAMES[x.st]}</Text>
+                <Muted>
+                  {x.workers} kişi · {x.seats} istasyon · bekleyen {num(x.wip)}
+                </Muted>
+              </Row>
+              <Row style={{ marginTop: 4 }}>
+                <Bar value={cap[x.st] / maxCap} color={colors.stage[x.st]} height={10} />
+                <Text style={[styles.muted, { width: 70, textAlign: 'right' }]}>{Math.round(cap[x.st])} dk</Text>
+              </Row>
+              {x.stopped ? (
+                <Text style={{ color: colors.bad, fontSize: 13, fontFamily: fonts.medium }}>Çalışmıyor: {x.stopped}</Text>
+              ) : x.workers > x.seats ? (
+                <Text style={{ color: colors.warn, fontSize: 13, fontFamily: fonts.medium }}>{x.workers - x.seats} işçi makine bekliyor</Text>
+              ) : null}
+            </View>
+          ))}
+          <Text style={[styles.muted, defect > 0.06 && { color: colors.warn, fontFamily: fonts.medium }]}>Defo oranı %{(defect * 100).toFixed(1)}</Text>
+          <Muted>Günlük tahmini çıktı: {available.map((p) => `${p.name} ${estimatedDailyOutput(s, p.id)}`).join(' · ')}</Muted>
+          <View style={{ height: space(2) }} />
+          <Muted>Bandın durduğu yer işin tıkandığı yerdir. Çubuklar her aşamanın günlük kapasitesini gösterir. Fazla mesai kapasiteyi %25 artırır ama gideri ve defoyu yükseltir, morali düşürür.</Muted>
+        </View>
+      )}
+    </View>
+  );
+}
+
 function Buyume() {
   const s = useGameState();
   const { dispatch } = useGame();
   const next = FACILITY_LEVELS.find((f) => f.level === s.facilityLevel + 1);
   const req = upgradeRequirements(s.facilityLevel);
+  const facility = facilityByLevel(s.facilityLevel);
 
   return (
     <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space(4) }}>
+      <Card icon="building" title={facility.name} right={<Pill text={`Seviye ${s.facilityLevel}`} tone="accent" />} info={facility.description}>
+        <Row>
+          <Stat label="Çalışan" value={`${s.workers.length}/${facility.maxWorkers}`} />
+          <Stat label="Makine" value={`${s.machines.length}/${facility.maxMachines}`} />
+        </Row>
+      </Card>
+
       {next && (
         <Card icon="building" title={`Büyü: ${next.name}`} info={`${next.description} Taşınınca alıcılar daha büyük iş getirir; kadron küçükse o işler yetişmez. Önce adam ve makine.`}>
           <Muted>Açılanlar: {next.unlocks.join(', ')}</Muted>
@@ -255,3 +299,12 @@ function LotRow({ lot }: { lot: Lot }) {
     </View>
   );
 }
+
+const local = StyleSheet.create({
+  overtime: { flexDirection: 'row', alignItems: 'center', gap: space(2), paddingHorizontal: space(4), paddingVertical: space(2), backgroundColor: colors.card, borderTopWidth: 1.5, borderBottomWidth: 1.5, borderColor: colors.ink },
+  summary: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: space(4), paddingVertical: space(3), minHeight: 48 },
+  cell: { flex: 1 },
+  cellLabel: { fontSize: 12, color: colors.inkSoft, fontFamily: fonts.medium },
+  cellValue: { fontSize: 20, fontFamily: fonts.title, color: colors.ink },
+  chevron: { width: 26, height: 26, lineHeight: 23, textAlign: 'center', borderRadius: 13, borderWidth: 1.5, borderColor: colors.line, fontFamily: fonts.semi, fontSize: 17, color: colors.inkSoft },
+});
