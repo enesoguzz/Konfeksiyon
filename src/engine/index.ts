@@ -7,6 +7,7 @@ export {
   lotMaterialCost, missingMaterialCost, particiCapacity, trainingCost, bonusCost, wageRatio,
 } from './game';
 export { INVESTMENTS } from './data/investments';
+export * from './data/profile';
 export { GOALS, WIN_NET_WORTH, realNetWorth } from './data/goals';
 export { nextGoal, upgradeRequirements } from './goals';
 export {

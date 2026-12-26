@@ -163,3 +163,21 @@ describe('duman testi: bot 2 yıl oynar', () => {
     for (const v of Object.values(s.stock.good)) expect(v).toBeGreaterThanOrEqual(0);
   });
 });
+
+describe('profil', () => {
+  it('firma adı, patron adı ve atölye görünüşü değişir', () => {
+    const s = newGame({ seed: 5 });
+    const r = applyAction(s, { type: 'setProfile', companyName: '  Oğuz Tekstil ', ownerName: 'Enes', wall: 'kiremit', sign: 'beyaz', motto: 'işini seven dikişini şaşmaz' });
+    expect(r.ok).toBe(true);
+    expect(r.state.companyName).toBe('Oğuz Tekstil');
+    expect(r.state.profile).toEqual({ ownerName: 'Enes', wall: 'kiremit', sign: 'beyaz', motto: 'İŞİNİ SEVEN DİKİŞİNİ ŞAŞMAZ' });
+    // Verilmeyen alanlar yerinde kalır
+    expect(applyAction(r.state, { type: 'setProfile', wall: 'hardal' }).state.profile.ownerName).toBe('Enes');
+  });
+
+  it('boş firma adını ve bilinmeyen boyayı kabul etmez', () => {
+    const s = newGame({ seed: 5 });
+    expect(applyAction(s, { type: 'setProfile', companyName: '   ' }).ok).toBe(false);
+    expect(applyAction(s, { type: 'setProfile', wall: 'mor' }).ok).toBe(false);
+  });
+});

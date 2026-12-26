@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { View } from 'react-native';
 import Svg, { Circle, Ellipse, G, Line, Path, Polygon, Polyline, Rect, Text as SvgText } from 'react-native-svg';
-import { MACHINES, MATERIALS, productById, type GameState, type StageId } from '../../engine';
+import { MACHINES, MATERIALS, productById, signColor, wallPaint, type GameState, type StageId } from '../../engine';
 import { fonts } from '../theme';
 
 /**
@@ -172,19 +172,24 @@ export function WorkshopScene({ state: s, running = true, lights = 1, height, cl
 
   const clockA = (s.day * 37 + frame / 4) * 0.02;
 
+  // Oyuncunun seçtiği boya ve levha (Profil)
+  const paint = wallPaint(s.profile.wall);
+  const plate = signColor(s.profile.sign).color;
+  const motto = s.profile.motto;
+
   return (
     <View style={[{ width: '100%', overflow: 'hidden', backgroundColor: '#14151C' }, height ? { height } : { aspectRatio: vb.w / vb.h, maxHeight: 230 }]}>
       <Svg width="100%" height="100%" viewBox={`${vb.x} ${vb.y} ${vb.w} ${vb.h}`} preserveAspectRatio="xMidYMid slice">
         {/* Duvar: üstü badana, altı turkuaz yağlı boya */}
         <Rect x={0} y={0} width={W} height={F} fill="#FFF1CC" />
-        <Rect x={0} y={112} width={W} height={F - 112} fill="#2BB3A8" />
-        <Rect x={0} y={112} width={W} height={5} fill="#1E948B" />
+        <Rect x={0} y={112} width={W} height={F - 112} fill={paint.color} />
+        <Rect x={0} y={112} width={W} height={5} fill={paint.trim} />
         <Path d={wobble(0, W, 112, 3, 0.8)} {...ink} strokeWidth={1.4} fill="none" />
         {/* Köşede gölge, sıva çatlağı, rutubet */}
         <Hatch x={0} y={30} w={12} h={82} gap={3} op={0.16} />
         <Hatch x={372} y={117} w={28} h={51} gap={3} op={0.2} />
         <Path d="M268 0 l3 11 l-5 8 l6 12 l-2 7" stroke="#C9B58A" strokeWidth={0.8} fill="none" />
-        <Path d="M120 118 q14 6 4 18 q-6 9 6 14" stroke="#1E948B" strokeWidth={1} fill="none" />
+        <Path d="M120 118 q14 6 4 18 q-6 9 6 14" stroke={paint.trim} strokeWidth={1} fill="none" />
 
         {/* Tavandan giden elektrik borusu, floresanlar ve ışık hüzmesi */}
         <Path d={wobble(0, W, 9, 11, 0.5)} stroke={INK} strokeWidth={2} fill="none" />
@@ -246,9 +251,9 @@ export function WorkshopScene({ state: s, running = true, lights = 1, height, cl
 
         {/* Usta işi tabela */}
         <G transform="rotate(1.2 212 72)">
-          <Rect x={168} y={60} width={88} height={22} fill="#FFC21A" {...ink} strokeWidth={1.4} />
-          <SvgText x={212} y={70.5} fontSize={7.6} fill={INK} textAnchor="middle" fontFamily={fonts.title}>
-            ÖNCE KALİTE, SONRA SEVKİYAT
+          <Rect x={168} y={60} width={88} height={22} fill={plate} {...ink} strokeWidth={1.4} />
+          <SvgText x={212} y={70.5} fontSize={Math.min(7.6, 200 / Math.max(motto.length, 1))} fill={INK} textAnchor="middle" fontFamily={fonts.title}>
+            {motto}
           </SvgText>
           <SvgText x={212} y={78} fontSize={5.2} fill="#B8281A" textAnchor="middle" fontFamily={fonts.semi}>
             defolu mal geri döner

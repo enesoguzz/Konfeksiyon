@@ -406,6 +406,18 @@ export interface Stats {
   ledger: Record<string, number>;
 }
 
+/** Oyuncunun kişiselleştirdiği şeyler; oyunun dengesini etkilemez */
+export interface Profile {
+  /** Patronun adı (boş olabilir) */
+  ownerName: string;
+  /** Atölye duvarının boyası (`WALL_PAINTS` id) */
+  wall: string;
+  /** Duvardaki levhanın rengi (`SIGN_COLORS` id) */
+  sign: string;
+  /** Levhada yazan söz */
+  motto: string;
+}
+
 export interface GameState {
   version: number;
   seed: number;
@@ -413,6 +425,7 @@ export interface GameState {
   rngState: number;
   day: number;
   companyName: string;
+  profile: Profile;
   cash: number;
   reputation: number; // 0..1
   facilityLevel: number;
@@ -491,6 +504,8 @@ export type Action =
   /** Fason ver: başka atölyeye diktir, mal birkaç gün sonra depoya gelir */
   | { type: 'outsource'; productId: ProductId; qty: number }
   | { type: 'dismissTutorial' }
+  /** Firma adı, patron adı ve atölyenin görünüşü; verilmeyen alan değişmez */
+  | { type: 'setProfile'; companyName?: string; ownerName?: string; wall?: string; sign?: string; motto?: string }
   | { type: 'ackWin' }
   | { type: 'hireWorker'; candidateIndex: number }
   | { type: 'fireWorker'; workerId: string }
